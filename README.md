@@ -1,107 +1,91 @@
-# EasyWxWorkflow
+# MirrorChat
 
-简单的微信自动工作流，支持创建定时发送消息，定时发送文件和简单的集成内容和前端网页总览数据信息。
+简单的微信自动工作流：消息触发、定时发送、图片/文件发送，以及基于 Bottle 的 Web 管理后台。
 
-## 最小化开始
+## 快速开始
 
-当前最小版本实现了：
+双击根目录的 `start.bat`，它会依次：
 
-- 连接微信客户端（通过 `reywechat` + Hook 程序）
-- 消息触发器示例：收到 `ping` 自动回复 `pong`
-- 定时任务示例：每天定时发送一条文本消息
-- 定时任务记录写入数据库（`schedule` 表）
+1. 检查并启动 PostgreSQL
+2. 启动 Hook 程序（`.venv32`，32 位 Python）
+3. 启动统一入口 `app`（微信工作流 + Web 管理服务，同一进程）
+4. 打开 `http://127.0.0.1:8080`
 
-### 环境要求
+## 环境要求
 
-- Python 3.12+（运行 `main.py`）
-- 微信客户端 `4.1.2.17`，并开启文件自动下载（上限 1024 MB）
-- `reywechat-hook` Hook 程序，与微信客户端同时运行
-  - 需要 **32 位 Python** 和 **32 位微信客户端**
-- PostgreSQL 数据库
-- `reyserver` 服务
-
-### 安装
-
-```bash
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 配置
-
-复制 `.env.example` 为 `.env`，按实际环境修改：
-
-```bash
-copy .env.example .env
-```
-
-主要配置项：
-
-| 配置 | 说明 |
-| --- | --- |
-| `EWW_DB_*` | PostgreSQL 连接信息 |
-| `EWW_SERVER_*` | reyserver 连接信息 |
-| `EWW_SEND_TARGET` | 定时消息接收人/群 ID，留空则禁用定时任务 |
-| `EWW_SCHEDULE_HOUR` / `EWW_SCHEDULE_MINUTE` | 定时时间（24 小时制） |
-| `EWW_SCHEDULE_TEXT` | 定时发送的文本内容 |
-
-### 运行
-
-先启动微信客户端、Hook 程序和 reyserver。
-
-Hook 程序需要单独使用 **32 位 Python** 环境运行：
-
-```bash
-pip install reywechat-hook
-python hook.py
-```
-
-然后再运行工作流：
-
-```bash
-python main.py
-```
-
-双击 `Ctrl+C` 退出。
-
-如果出现 `need to start hook program of 'reyxbo-hook' package first`，说明 Hook 程序没有启动，或 49152 端口没有在监听。
-
-### 向指定联系人/群发送消息
-
-在 `main.py` 运行期间，另开一个终端：
-
-```bash
-python send.py wxid_xxx "你好"
-python send.py wxid_xxx --image D:\a.png
-python send.py wxid_xxx --file D:\a.pdf
-python send.py 123456@chatroom "群消息"
-```
-
-`send.py` 只把消息写入数据库的 `message_send` 表，由 `main.py` 的发送队列实际发送。先预演可以加 `--dry-run`。
-
-图片和文件使用本地路径，不需要 `reyserver`；只有通过 `wechat.send` 的队列上传方式才需要文件服务。
-
-已知联系人/群 ID 时，也可以直接查询信息：
-
-```python
-wechat.client.get_contact_info(wxid)   # 联系人信息
-wechat.client.get_room_info(room_id)   # 群信息
-```
+- Python 3.12+
+- 32 位 Python（仅 Hook 程序需要）
+- 微信客户端 `4.1.2.17`
+- PostgreSQL
+- `.env` 配置文件（参考 `.env.example`）
 
 ## 项目结构
 
 ```
-main.py         入口：构建 WeChat、注册触发器、启动定时任务
-config.py       配置（pydantic-settings，读取 .env）
-database.py     数据库构建
-send.py         命令行发送文本消息
-hook.py         Hook 程序入口（需 32 位 Python）
-.env.example    配置示例
-requirements.txt
+src/
+  app.py             统一入口（工作流 + Web 服务）
+  config.py          配置（pydantic-settings）
+  database.py        数据库构建
+  avatar.py          联系人头像缓存
+  mapping.py         发送映射管理
+  sender.py          消息入队 + 命令行发送
+  hook.py            Hook 程序入口（32 位 Python）
+  workflow/
+    app.py           工作流装配与启动
+    contact.py       联系人、群成员、头像记录
+    schedule.py      定时任务
+    trigger.py       消息触发规则
+  server/
+    app.py           Bottle Web 管理服务
+    static/          前端 CSS / JS
+    views/           前端页面
+start.bat            一键启动
+hook.bat             单独启动 Hook
 ```
 
-## 后续
+`archive/` 是迁移前的旧文件，已加入 `.gitignore`。
 
-- 定时发送文件：使用 `wechat.send(wechat.SendTypeEnum.FILE, receive_id=..., file_path=...)`
-- 前端网页总览：后续接入 reyserver 提供的 Web 接口
+## 手动运行
+
+```powershell
+$env:PYTHONPATH = 'src'
+
+# 统一入口（工作流 + Web 管理）
+.venv\Scripts\python.exe -m app
+
+# 只启动 Web 管理
+.venv\Scripts\python.exe -m server.app
+
+# 只启动工作流
+.venv\Scripts\python.exe -m workflow.app
+
+# Hook（32 位环境）
+.venv32\Scripts\python.exe src\hook.py
+```
+
+## 发送消息
+
+在 Web 后台底部直接发送，或使用命令行：
+
+```powershell
+$env:PYTHONPATH = 'src'
+.venv\Scripts\python.exe -m sender wxid_xxx "你好"
+.venv\Scripts\python.exe -m sender wxid_xxx --image D:\a.png
+.venv\Scripts\python.exe -m sender wxid_xxx --file D:\a.pdf
+```
+
+消息会写入数据库的 `message_send` 表，由运行中的工作流实际发送。
+
+## Web 管理后台
+
+- 概览：服务状态、数据库统计、最近发送
+- 联系人：来自消息记录的好友与群聊
+- 映射：把常用 ID 保存为名称，发送时直接选用
+- 发送记录：消息队列状态
+- 消息记录：收到的微信消息
+
+配色与质感参考微信深色模式，组件结构参考项目设计系统。
+
+## 触发器
+
+收到 `ping` 会自动回复 `pong`，见 `src/workflow/trigger.py`。

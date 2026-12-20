@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-数据库构建。
+MirrorChat 数据库构建。
 """
 
 from reydb import Database

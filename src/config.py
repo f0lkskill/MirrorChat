@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 
 """
-EasyWxWorkflow 配置。
-从环境变量或 `.env` 文件读取，统一使用 `EWW_` 前缀。
+MirrorChat 配置。
+从环境变量或项目根目录的 `.env` 文件读取，统一使用 `MC_` 前缀。
 """
+
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-__all__ = ('settings',)
+__all__ = ('PROJECT_ROOT', 'settings')
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
@@ -16,9 +20,9 @@ class Settings(BaseSettings):
     """
 
     model_config = SettingsConfigDict(
-        env_file='.env',
+        env_file=PROJECT_ROOT / '.env',
         env_file_encoding='utf-8',
-        env_prefix='EWW_',
+        env_prefix='MC_',
         extra='ignore'
     )
 
@@ -40,11 +44,15 @@ class Settings(BaseSettings):
     send_port: int = 49152
     receive_port: int = 49153
 
+    # Web 管理服务。
+    web_host: str = '127.0.0.1'
+    web_port: int = 8080
+
     # 示例定时任务。
     send_target: str | None = None
     schedule_hour: int = 9
     schedule_minute: int = 0
-    schedule_text: str = 'Hello from EasyWxWorkflow.'
+    schedule_text: str = 'Hello from MirrorChat.'
 
 
 settings = Settings()

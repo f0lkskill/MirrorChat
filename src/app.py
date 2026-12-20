@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+
+"""
+MirrorChat 统一入口。
+在同一进程中启动微信工作流和 Bottle Web 管理服务。
+"""
+
+from bottle import run
+
+from config import settings
+from server.app import app, get_db
+from workflow.app import setup_workflow, stop_workflow
+
+__all__ = ('main',)
+
+
+def main() -> None:
+    """
+    启动工作流和 Web 服务。
+    """
+
+    # 工作流。
+    wechat = None
+    schedule = None
+    try:
+        wechat, schedule = setup_workflow()
+    except BaseException as exc:  # noqa: BLE001
+        print(f'工作流启动失败：{exc}')
+
+    # Web 服务。
+    get_db()
+    try:
+        print(f'Web 管理服务：http://{settings.web_host}:{settings.web_port}')
+        run(
+            app,
+            host=settings.web_host,
+            port=settings.web_port,
+            debug=False,
+            quiet=False
+        )
+    finally:
+        if wechat is not None and schedule is not None:
+            stop_workflow(wechat, schedule)
+
+
+if __name__ == '__main__':
+    main()
