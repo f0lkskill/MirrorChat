@@ -79,7 +79,7 @@ def parse_wechat_xml(text: str) -> dict | None:
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError:
-        return {'kind': 'xml', 'title': '无法解析的 XML'}
+        return None
 
     # 系统消息。
     if root.tag == 'sysmsg':

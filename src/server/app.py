@@ -308,6 +308,8 @@ def api_send_file(send_id: int):
         if not path.is_file():
             return HTTPResponse(status=404, body='文件不存在')
 
+        if table[0].get('type') == 'image':
+            return static_file(path.name, root=str(path.parent))
         return static_file(path.name, root=str(path.parent), download=True)
     except BaseException as exc:  # noqa: BLE001
         return HTTPResponse(status=500, body=f'文件读取失败：{exc}')

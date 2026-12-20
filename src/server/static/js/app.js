@@ -615,13 +615,30 @@ const renderSends = () => {
     `;
 };
 
+const FILE_ICON = `<svg class="msg-file__icon" viewBox="0 0 32 40" aria-hidden="true">
+    <path d="M4 0h16l8 8v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z" fill="#ff9f2e"/>
+    <path d="M20 0v8h8Z" fill="#ffc46b"/>
+    <path d="M8 16h12v2H8zm0 6h12v2H8zm0 6h8v2H8z" fill="#fff"/>
+</svg>`;
+
 const renderMessageContent = (item) => {
     const fileName = String(item.text || '').split(/[\\/]/).pop();
 
     // 自己发送的文件/图片。
     if (item.dir === 'out') {
-        if ((item.type === 'file' || item.type === 'image') && item.send_id) {
-            return `<a class="msg-out-file" href="/api/send_file/${item.send_id}" target="_blank" rel="noopener">${esc(fileName)}</a>`;
+        if (item.type === 'image' && item.send_id) {
+            return `<img class="msg-image" src="/api/send_file/${item.send_id}" alt="图片" loading="lazy">`;
+        }
+        if (item.type === 'file' && item.send_id) {
+            return `
+                <a class="msg-file" href="/api/send_file/${item.send_id}" target="_blank" rel="noopener">
+                    <div class="msg-file__body">
+                        <div class="msg-file__title">${esc(fileName)}</div>
+                        <div class="msg-file__size">${esc(item.status || '')}</div>
+                    </div>
+                    ${FILE_ICON}
+                </a>
+            `;
         }
         return esc(String(item.text || ''));
     }
@@ -636,11 +653,7 @@ const renderMessageContent = (item) => {
                     <div class="msg-file__title">${esc(parsed.title || '文件')}</div>
                     <div class="msg-file__size">${esc(parsed.desc || '')}</div>
                 </div>
-                <svg class="msg-file__icon" viewBox="0 0 32 40" aria-hidden="true">
-                    <path d="M4 0h16l8 8v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z" fill="#ff9f2e"/>
-                    <path d="M20 0v8h8Z" fill="#ffc46b"/>
-                    <path d="M8 16h12v2H8zm0 6h12v2H8zm0 6h8v2H8z" fill="#fff"/>
-                </svg>
+                ${FILE_ICON}
             </a>
         `;
     }
