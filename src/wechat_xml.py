@@ -5,6 +5,7 @@
 把撤回、文件、链接、视频等 XML 消息转换成前端可直接展示的结构。
 """
 
+from pathlib import Path
 from xml.etree import ElementTree
 
 __all__ = ('parse_wechat_xml',)
@@ -112,7 +113,18 @@ def parse_wechat_xml(text: str) -> dict | None:
                 detail = ' · '.join(
                     item for item in (fileext.upper(), format_size(size)) if item
                 )
-                return {'kind': 'file', 'title': name, 'desc': detail}
+                return {
+                    'kind': 'file',
+                    'title': name,
+                    'desc': detail,
+                    'media': {
+                        'type': 'file',
+                        'cdn_id': text_of(appattach, 'cdnattachurl'),
+                        'aes_key': text_of(appattach, 'aeskey'),
+                        'ext': fileext or Path(name).suffix.lstrip('.'),
+                        'size': size
+                    }
+                }
 
             # 引用。
             if app_type == 57:
@@ -136,11 +148,32 @@ def parse_wechat_xml(text: str) -> dict | None:
                     format_size(int(size)) if size.isdigit() else ''
                 ) if item
             )
-            return {'kind': 'video', 'title': '视频', 'desc': detail}
+            return {
+                'kind': 'video',
+                'title': '视频',
+                'desc': detail,
+                'duration': int(length) if length.isdigit() else None,
+                'media': {
+                    'type': 'video',
+                    'cdn_id': video.get('cdnvideourl') or '',
+                    'aes_key': video.get('aeskey') or '',
+                    'ext': 'mp4'
+                }
+            }
 
         # 图片。
-        if root.find('img') is not None:
-            return {'kind': 'image', 'title': '图片'}
+        img = root.find('img')
+        if img is not None:
+            return {
+                'kind': 'image',
+                'title': '图片',
+                'media': {
+                    'type': 'big_image',
+                    'cdn_id': img.get('cdnbigimgurl') or img.get('cdnmidimgurl') or '',
+                    'aes_key': img.get('aeskey') or '',
+                    'ext': 'jpg'
+                }
+            }
 
         # 表情。
         if root.find('emoji') is not None:

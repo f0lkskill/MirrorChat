@@ -13,8 +13,7 @@ const state = {
     search: '',
     selectedContact: null,
     selectedMapping: null,
-    selectedChat: null,
-    sendType: 'text'
+    selectedChat: null
 };
 
 // 工具
@@ -244,6 +243,7 @@ const mergedMessages = (id) => {
         .filter((message) => (message.room_id || message.user_id || '系统') === id)
         .map((message) => ({
             dir: 'in',
+            message_id: message.message_id,
             time: message.message_time,
             type: message.type,
             text: message.data,
@@ -254,6 +254,7 @@ const mergedMessages = (id) => {
         .filter((send) => send.receive_id === id)
         .map((send) => ({
             dir: 'out',
+            send_id: send.send_id,
             time: send.create_time,
             type: send.type,
             text: send.parameter?.text || send.parameter?.file_path || '',
@@ -615,18 +616,32 @@ const renderSends = () => {
 };
 
 const renderMessageContent = (item) => {
+    const fileName = String(item.text || '').split(/[\\/]/).pop();
+
+    // 自己发送的文件/图片。
+    if (item.dir === 'out') {
+        if ((item.type === 'file' || item.type === 'image') && item.send_id) {
+            return `<a class="msg-out-file" href="/api/send_file/${item.send_id}" target="_blank" rel="noopener">${esc(fileName)}</a>`;
+        }
+        return esc(String(item.text || ''));
+    }
+
     const parsed = item.parsed;
     if (!parsed) return esc(String(item.text || ''));
 
     if (parsed.kind === 'file') {
         return `
-            <div class="msg-card">
-                <span class="msg-card__icon">📄</span>
-                <div class="msg-card__body">
-                    <div class="msg-card__title">${esc(parsed.title || '文件')}</div>
-                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
+            <a class="msg-file" href="/api/file/${item.message_id}" target="_blank" rel="noopener">
+                <div class="msg-file__body">
+                    <div class="msg-file__title">${esc(parsed.title || '文件')}</div>
+                    <div class="msg-file__size">${esc(parsed.desc || '')}</div>
                 </div>
-            </div>
+                <svg class="msg-file__icon" viewBox="0 0 32 40" aria-hidden="true">
+                    <path d="M4 0h16l8 8v28a4 4 0 0 1-4 4H4a4 4 0 0 1-4-4V4a4 4 0 0 1 4-4Z" fill="#ff9f2e"/>
+                    <path d="M20 0v8h8Z" fill="#ffc46b"/>
+                    <path d="M8 16h12v2H8zm0 6h12v2H8zm0 6h8v2H8z" fill="#fff"/>
+                </svg>
+            </a>
         `;
     }
     if (parsed.kind === 'link') {
@@ -642,17 +657,11 @@ const renderMessageContent = (item) => {
     }
     if (parsed.kind === 'video') {
         return `
-            <div class="msg-media">
-                <span class="msg-media__mark">▶</span>
-                <div>
-                    <div class="msg-card__title">${esc(parsed.title || '视频')}</div>
-                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
-                </div>
-            </div>
+            <video class="msg-video" controls preload="metadata" src="/api/media/${item.message_id}"></video>
         `;
     }
     if (parsed.kind === 'image') {
-        return `<div class="msg-media"><span class="msg-media__mark">▧</span><div class="msg-card__title">图片</div></div>`;
+        return `<img class="msg-image" src="/api/media/${item.message_id}" alt="图片" loading="lazy">`;
     }
     if (parsed.kind === 'app') {
         return `
@@ -742,10 +751,7 @@ const render = () => {
 // 发送框
 
 const updateSendButton = () => {
-    const ready = state.sendType === 'text'
-        ? $('#sendText').value.trim().length > 0
-        : $('#sendPath').value.trim().length > 0;
-    $('#sendBtn').disabled = !ready;
+    $('#sendBtn').disabled = $('#sendText').value.trim().length === 0;
 };
 
 const autoGrow = () => {
@@ -754,64 +760,80 @@ const autoGrow = () => {
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
 };
 
-const setSendType = (type) => {
-    state.sendType = type;
-    const isText = type === 'text';
-    $('#sendText').classList.toggle('hidden', !isText);
-    $('#sendPath').classList.toggle('hidden', isText);
-    $('#sendPath').placeholder = type === 'image'
-        ? '图片绝对路径，例如 D:\\a.png'
-        : '文件绝对路径，例如 D:\\a.pdf';
-    $('#sendHint').textContent = isText
-        ? '消息写入发送队列，由工作流实际发送。'
-        : `${type === 'image' ? '图片' : '文件'}通过本地路径发送，不需要上传服务。`;
-    updateSendButton();
+const openChat = (receiveId) => {
+    $('#sendTarget').value = receiveId;
+    if (state.tab === 'messages') {
+        state.selectedChat = receiveId;
+    }
+    state.scrollToBottom = true;
 };
 
 const sendMessage = async () => {
     const target = $('#sendTarget').value.trim();
-    const type = state.sendType;
     const text = $('#sendText').value.trim();
-    const path = $('#sendPath').value.trim();
 
     if (!target) {
         toast('请先选择联系人或填写接收人 ID', true);
         return;
     }
-    if (type === 'text' && !text) {
+    if (!text) {
         toast('请填写消息内容', true);
-        return;
-    }
-    if (type !== 'text' && !path) {
-        toast('请填写文件路径', true);
         return;
     }
 
     const button = $('#sendBtn');
     button.disabled = true;
     try {
-        const payload = { receive_id: target, type };
-        if (type === 'text') payload.text = text;
-        else payload.file_path = path;
         const data = await api('/api/send', {
             method: 'POST',
-            body: JSON.stringify(payload)
+            body: JSON.stringify({ receive_id: target, type: 'text', text })
         });
         toast(`已加入队列 #${data.send_id}`);
-        $('#sendTarget').value = data.receive_id;
-        if (state.tab === 'messages') {
-            state.selectedChat = data.receive_id;
-        }
+        openChat(data.receive_id);
         $('#sendText').value = '';
-        $('#sendPath').value = '';
         autoGrow();
-        state.scrollToBottom = true;
         await loadData();
         render();
     } catch (error) {
         toast(error.message, true);
     } finally {
         updateSendButton();
+    }
+};
+
+const uploadAndSend = async (file) => {
+    const target = $('#sendTarget').value.trim();
+    if (!target) {
+        toast('请先选择联系人', true);
+        return;
+    }
+
+    try {
+        // 上传到本地缓存目录。
+        const form = new FormData();
+        form.append('file', file);
+        const response = await fetch('/api/upload', { method: 'POST', body: form });
+        const uploaded = await response.json();
+        if (!response.ok || uploaded.ok === false) {
+            throw new Error(uploaded?.error || '上传失败');
+        }
+
+        // 立即入队发送。
+        const type = String(file.type || '').startsWith('image/') ? 'image' : 'file';
+        const data = await api('/api/send', {
+            method: 'POST',
+            body: JSON.stringify({
+                receive_id: target,
+                type,
+                file_path: uploaded.path
+            })
+        });
+        toast(`已加入队列 #${data.send_id}`);
+        openChat(data.receive_id);
+        await loadData();
+        render();
+    } catch (error) {
+        toast(error.message, true);
     }
 };
 
@@ -914,12 +936,13 @@ const bindEvents = () => {
         updateSendButton();
     });
 
-    $('#imageBtn').addEventListener('click', () => setSendType(state.sendType === 'image' ? 'text' : 'image'));
-    $('#fileBtn').addEventListener('click', () => setSendType(state.sendType === 'file' ? 'text' : 'file'));
-    $('#pathClearBtn').addEventListener('click', () => {
-        $('#sendPath').value = '';
-        setSendType('text');
-        $('#sendText').focus();
+    $('#attachBtn').addEventListener('click', () => $('#filePicker').click());
+    $('#filePicker').addEventListener('change', async (event) => {
+        const file = event.target.files[0];
+        event.target.value = '';
+        if (file) {
+            await uploadAndSend(file);
+        }
     });
 
     $('#sendBtn').addEventListener('click', sendMessage);
@@ -933,10 +956,6 @@ const bindEvents = () => {
             event.preventDefault();
             sendMessage();
         }
-    });
-    $('#sendPath').addEventListener('input', updateSendButton);
-    $('#sendPath').addEventListener('keydown', (event) => {
-        if (event.key === 'Enter') sendMessage();
     });
 };
 

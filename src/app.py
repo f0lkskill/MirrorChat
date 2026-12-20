@@ -8,7 +8,7 @@ MirrorChat 统一入口。
 from bottle import run
 
 from config import settings
-from server.app import app, get_db
+from server.app import app, get_db, set_wechat
 from workflow.app import setup_workflow, stop_workflow
 
 __all__ = ('main',)
@@ -24,6 +24,7 @@ def main() -> None:
     schedule = None
     try:
         wechat, schedule = setup_workflow()
+        set_wechat(wechat)
     except BaseException as exc:  # noqa: BLE001
         print(f'工作流启动失败：{exc}')
 

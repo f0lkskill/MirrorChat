@@ -8,6 +8,7 @@ Web 管理服务。
 import socket
 from datetime import date, datetime
 from json import dumps, loads
+from os import walk
 from pathlib import Path
 
 from bottle import Bottle, HTTPResponse, request, run, static_file
@@ -27,15 +28,31 @@ from mapping import (
 from sender import enqueue_message
 from wechat_xml import parse_wechat_xml
 
-__all__ = ('app', 'main')
+__all__ = ('app', 'get_db', 'set_wechat', 'main')
 
 SERVER_ROOT = Path(__file__).resolve().parent
 STATIC_ROOT = SERVER_ROOT / 'static'
 VIEWS_ROOT = SERVER_ROOT / 'views'
 RUNTIME_FILE = PROJECT_ROOT / '.local' / 'runtime.json'
+UPLOAD_ROOT = PROJECT_ROOT / 'cache' / 'upload'
+MEDIA_ROOT = PROJECT_ROOT / 'cache' / 'media'
 
 app = Bottle()
 _db: Database | None = None
+_wechat = None
+
+
+def set_wechat(wechat) -> None:
+    """
+    保存工作流中的 `WeChat` 实例，供媒体下载使用。
+
+    参数
+    ----
+    wechat : `WeChat` 实例。
+    """
+
+    global _wechat
+    _wechat = wechat
 
 
 def get_db() -> Database:
@@ -191,6 +208,109 @@ def api_avatar(contact_id: str):
         return HTTPResponse(status=404)
 
     return static_file(path.name, root=str(path.parent))
+
+
+@app.get('/api/media/<message_id:int>')
+def api_media(message_id: int):
+    """
+    下载并返回消息中的图片或视频。
+    """
+
+    if _wechat is None:
+        return HTTPResponse(status=404, body='工作流未运行')
+
+    try:
+        db = get_db()
+        table = db.wechat.execute.select(
+            'message_receive',
+            where='"message_id" = :message_id',
+            message_id=message_id
+        ).to_table()
+        if not table:
+            return HTTPResponse(status=404, body='消息不存在')
+
+        parsed = parse_wechat_xml(str(table[0].get('data') or '')) or {}
+        media = parsed.get('media') or {}
+        cdn_id = media.get('cdn_id')
+        aes_key = media.get('aes_key') or ''
+        media_type = media.get('type')
+        ext = media.get('ext') or 'bin'
+        if not cdn_id or media_type not in ('video', 'big_image', 'medium_image', 'thumb_image'):
+            return HTTPResponse(status=400, body='该消息不包含可下载的媒体')
+
+        # 缓存。
+        MEDIA_ROOT.mkdir(parents=True, exist_ok=True)
+        file_path = MEDIA_ROOT / f'{message_id}.{ext}'
+        if not file_path.is_file():
+            _wechat.client.download_media(media_type, cdn_id, aes_key, str(file_path))
+
+        if not file_path.is_file():
+            return HTTPResponse(status=500, body='媒体下载失败')
+
+        return static_file(file_path.name, root=str(file_path.parent))
+    except BaseException as exc:  # noqa: BLE001
+        return HTTPResponse(status=500, body=f'媒体下载失败：{exc}')
+
+
+@app.get('/api/file/<message_id:int>')
+def api_file(message_id: int):
+    """
+    返回接收文件消息对应的本地文件。
+    """
+
+    try:
+        db = get_db()
+        table = db.wechat.execute.select(
+            'message_receive',
+            where='"message_id" = :message_id',
+            message_id=message_id
+        ).to_table()
+        if not table:
+            return HTTPResponse(status=404, body='消息不存在')
+
+        parsed = parse_wechat_xml(str(table[0].get('data') or '')) or {}
+        name = parsed.get('title')
+        file_dir = (read_runtime_info().get('login_info') or {}).get('file_dir')
+        if not name or not file_dir or not Path(file_dir).is_dir():
+            return HTTPResponse(status=404, body='文件目录不可用')
+
+        # 在微信文件目录中查找同名文件。
+        for dir_path, _, file_names in walk(file_dir):
+            if name in file_names:
+                file_path = Path(dir_path) / name
+                return static_file(file_path.name, root=str(file_path.parent), download=True)
+
+        return HTTPResponse(status=404, body='文件未找到')
+    except BaseException as exc:  # noqa: BLE001
+        return HTTPResponse(status=500, body=f'文件读取失败：{exc}')
+
+
+@app.get('/api/send_file/<send_id:int>')
+def api_send_file(send_id: int):
+    """
+    返回已发送文件消息对应的本地文件。
+    """
+
+    try:
+        db = get_db()
+        table = db.wechat.execute.select(
+            'message_send',
+            where='"send_id" = :send_id',
+            send_id=send_id
+        ).to_table()
+        if not table:
+            return HTTPResponse(status=404, body='记录不存在')
+
+        file_path = (table[0].get('parameter') or {}).get('file_path')
+        if not file_path:
+            return HTTPResponse(status=404, body='该消息没有文件')
+        path = Path(file_path)
+        if not path.is_file():
+            return HTTPResponse(status=404, body='文件不存在')
+
+        return static_file(path.name, root=str(path.parent), download=True)
+    except BaseException as exc:  # noqa: BLE001
+        return HTTPResponse(status=500, body=f'文件读取失败：{exc}')
 
 
 @app.get('/api/status')
@@ -389,6 +509,33 @@ def api_mappings_delete(mapping_id: int):
         return api_error(str(exc), 500)
 
     return json_response({'ok': True})
+
+
+@app.post('/api/upload')
+def api_upload():
+    """
+    上传文件或图片，保存到本地缓存目录。
+    返回本地路径，供发送队列直接使用。
+    """
+
+    upload = request.files.get('file')
+    if upload is None:
+        return api_error('缺少文件')
+
+    # 保存。
+    name = Path(upload.filename or 'file').name
+    dir_path = UPLOAD_ROOT / datetime.now().strftime('%Y%m%d')
+    dir_path.mkdir(parents=True, exist_ok=True)
+    file_path = dir_path / f'{datetime.now():%H%M%S}_{name}'
+    upload.save(str(file_path), overwrite=True)
+
+    return json_response({
+        'ok': True,
+        'path': str(file_path),
+        'name': name,
+        'size': file_path.stat().st_size,
+        'mime': upload.content_type or ''
+    })
 
 
 @app.post('/api/send')

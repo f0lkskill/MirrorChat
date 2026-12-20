@@ -1031,6 +1031,68 @@ svg {
     gap: var(--t-space-3);
 }
 
+/* 文件消息 */
+
+.msg-file {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-4);
+    min-width: 210px;
+}
+
+.msg-file__body {
+    flex: 1;
+    min-width: 0;
+}
+
+.msg-file__title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.msg-file__size {
+    margin-top: 2px;
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+}
+
+.msg-file__icon {
+    width: 40px;
+    height: 50px;
+    flex: none;
+}
+
+/* 视频与图片消息 */
+
+.msg-video {
+    display: block;
+    width: min(260px, 55vw);
+    max-width: 100%;
+    border-radius: var(--t-radius-md);
+    background: linear-gradient(160deg, #5a5a5c, #2e2e30);
+}
+
+.msg-image {
+    display: block;
+    max-width: min(280px, 60vw);
+    border-radius: var(--t-radius-md);
+}
+
+.msg-file {
+    color: inherit;
+    text-decoration: none;
+}
+
+.msg-file:hover .msg-file__title {
+    text-decoration: underline;
+}
+
+.msg-out-file {
+    color: inherit;
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+}
+
 .msg-media__mark {
     display: grid;
     place-items: center;
@@ -1243,15 +1305,10 @@ svg {
     color: var(--t-text-faint);
 }
 
-.composer__path {
-    height: 34px;
-    margin: var(--t-space-1) 0 var(--t-space-2);
-}
-
 .composer__foot {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: var(--t-space-3);
 }
 
