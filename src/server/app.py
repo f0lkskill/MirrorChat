@@ -25,6 +25,7 @@ from mapping import (
     update_mapping
 )
 from sender import enqueue_message
+from wechat_xml import parse_wechat_xml
 
 __all__ = ('app', 'main')
 
@@ -288,6 +289,8 @@ def api_messages():
             order='"message_time" DESC',
             limit=limit
         ).to_table()
+        for item in table:
+            item['parsed'] = parse_wechat_xml(str(item.get('data') or ''))
     except BaseException as exc:  # noqa: BLE001
         return api_error(str(exc), 500)
 

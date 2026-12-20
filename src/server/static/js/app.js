@@ -247,6 +247,7 @@ const mergedMessages = (id) => {
             time: message.message_time,
             type: message.type,
             text: message.data,
+            parsed: message.parsed,
             who: message.user_id
         }));
     const sent = state.sends
@@ -320,7 +321,7 @@ const renderList = () => {
                             <span class="list-item__name">${esc(name)}</span>
                             <span class="list-item__time">${esc(shortTime(item.last?.message_time))}</span>
                         </span>
-                        <span class="list-item__preview">${esc(String(item.last?.data || '').slice(0, 40))}</span>
+                        <span class="list-item__preview">${esc(String(item.last?.parsed?.title || item.last?.data || '').slice(0, 40))}</span>
                     </span>
                 </button>
             `;
@@ -613,6 +614,66 @@ const renderSends = () => {
     `;
 };
 
+const renderMessageContent = (item) => {
+    const parsed = item.parsed;
+    if (!parsed) return esc(String(item.text || ''));
+
+    if (parsed.kind === 'file') {
+        return `
+            <div class="msg-card">
+                <span class="msg-card__icon">📄</span>
+                <div class="msg-card__body">
+                    <div class="msg-card__title">${esc(parsed.title || '文件')}</div>
+                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
+                </div>
+            </div>
+        `;
+    }
+    if (parsed.kind === 'link') {
+        return `
+            <div class="msg-card">
+                <div class="msg-card__body">
+                    <div class="msg-card__title">${esc(parsed.title || '链接')}</div>
+                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
+                    <div class="msg-card__url">${esc(parsed.url || '')}</div>
+                </div>
+            </div>
+        `;
+    }
+    if (parsed.kind === 'video') {
+        return `
+            <div class="msg-media">
+                <span class="msg-media__mark">▶</span>
+                <div>
+                    <div class="msg-card__title">${esc(parsed.title || '视频')}</div>
+                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
+                </div>
+            </div>
+        `;
+    }
+    if (parsed.kind === 'image') {
+        return `<div class="msg-media"><span class="msg-media__mark">▧</span><div class="msg-card__title">图片</div></div>`;
+    }
+    if (parsed.kind === 'app') {
+        return `
+            <div class="msg-card">
+                <div class="msg-card__body">
+                    <div class="msg-card__title">${esc(parsed.title || '应用消息')}</div>
+                    <div class="msg-card__desc">${esc(parsed.desc || '')}</div>
+                </div>
+            </div>
+        `;
+    }
+
+    // 其它 XML 折叠展示。
+    return `
+        <details class="msg-raw">
+            <summary>${esc(parsed.title || 'XML 消息')}</summary>
+            <pre>${esc(String(item.text || ''))}</pre>
+        </details>
+    `;
+};
+
 const renderMessages = () => {
     const id = state.selectedChat;
     const name = contactName(id) || id || '';
@@ -640,17 +701,22 @@ const renderMessages = () => {
         <div class="section">
             ${rows.length ? `
                 <div class="bubbles">
-                    ${rows.map((item) => `
+                    ${rows.map((item) => {
+                        if (item.parsed && (item.parsed.kind === 'system' || item.parsed.kind === 'revoke')) {
+                            return `<div class="msg-system">${esc(item.parsed.title)}</div>`;
+                        }
+                        return `
                         <div class="bubble-row ${item.dir === 'out' ? 'is-out' : ''}">
                             ${item.dir === 'out'
                                 ? avatarHtml(account.id, account.name, '我', 'avatar--sm')
                                 : avatarHtml(item.who, contactName(item.who), '对', 'avatar--sm')}
                             <div class="bubble">
-                                ${esc(String(item.text || ''))}
+                                ${renderMessageContent(item)}
                                 <div class="bubble__meta">${esc(shortTime(item.time))} · ${esc(typeName(item.type))}${item.status ? ` · ${esc(item.status)}` : ''}</div>
                             </div>
                         </div>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </div>
             ` : `<div class="card"><div class="empty-state"><span class="empty-state__title">还没有聊天记录</span><span class="empty-state__hint">在下方输入框发送第一条消息。</span></div></div>`}
         </div>

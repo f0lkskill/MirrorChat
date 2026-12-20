@@ -973,6 +973,93 @@ svg {
     font-size: var(--t-fs-xs);
 }
 
+/* 特殊消息 */
+
+.msg-system {
+    justify-self: center;
+    padding: 3px 10px;
+    border-radius: var(--t-radius-sm);
+    background: rgb(255 255 255 / 5%);
+    color: var(--t-text-faint);
+    font-size: var(--t-fs-xs);
+    text-align: center;
+}
+
+.msg-card {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+    min-width: 190px;
+}
+
+.msg-card__icon {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: var(--t-radius-md);
+    background: rgb(255 255 255 / 7%);
+    font-size: 18px;
+}
+
+.msg-card__body {
+    min-width: 0;
+}
+
+.msg-card__title {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.msg-card__desc {
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+}
+
+.msg-card__url {
+    overflow: hidden;
+    color: var(--t-text-faint);
+    font-size: 11px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.msg-media {
+    display: flex;
+    align-items: center;
+    gap: var(--t-space-3);
+}
+
+.msg-media__mark {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border-radius: var(--t-radius-md);
+    background: rgb(255 255 255 / 7%);
+}
+
+.msg-raw summary {
+    color: var(--t-text-muted);
+    font-size: var(--t-fs-xs);
+    cursor: pointer;
+}
+
+.msg-raw pre {
+    max-height: 220px;
+    margin: var(--t-space-2) 0 0;
+    overflow: auto;
+    padding: var(--t-space-2);
+    border-radius: var(--t-radius-sm);
+    background: rgb(0 0 0 / 25%);
+    font-family: var(--t-font-mono);
+    font-size: 11px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* 表格 */
 
 .table-wrap {
