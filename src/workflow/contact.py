@@ -82,8 +82,16 @@ def cache_avatars(wechat: WeChat, limit: int = 50) -> None:
     # 当前账号。
     info = wechat.client.login_info or {}
     head_image = info.get('head_image')
-    if info.get('id') and head_image:
-        cache_avatar(db, info['id'], head_image)
+    if info.get('id'):
+        db.wechat.execute.insert(
+            'contact_user',
+            {'user_id': info['id'], 'name': info.get('name')},
+            'user_id',
+            'update',
+            update_time=':NOW()'
+        )
+        if head_image:
+            cache_avatar(db, info['id'], head_image)
 
     # 联系人。
     for table, key in (('contact_user', 'user_id'), ('contact_room', 'room_id')):
@@ -204,6 +212,39 @@ def record_raw_callback(db: Database, params: dict) -> None:
 
     try:
         match params.get('type'):
+
+            # 登录信息。
+            case 11025:
+                user_id = data.get('wxid')
+                if user_id:
+                    engine.execute.insert(
+                        'contact_user',
+                        {'user_id': user_id, 'name': data.get('nickname')},
+                        'user_id',
+                        'update',
+                        update_time=':NOW()'
+                    )
+                    cache_avatar(db, user_id, data.get('avatar'))
+
+            # 联系人信息。
+            case 11034:
+                contact_id = data.get('wxid')
+                if contact_id:
+                    name = data.get('remark') or data.get('nickname')
+                    table = 'contact_room' if contact_id.endswith('@chatroom') else 'contact_user'
+                    key = 'room_id' if table == 'contact_room' else 'user_id'
+                    engine.execute.insert(
+                        table,
+                        {key: contact_id, 'name': name},
+                        key,
+                        'update',
+                        update_time=':NOW()'
+                    )
+                    cache_avatar(
+                        db,
+                        contact_id,
+                        data.get('avatar') or data.get('small_avatar')
+                    )
 
             # 群信息。
             case 11100:

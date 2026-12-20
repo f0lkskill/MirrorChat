@@ -265,16 +265,12 @@ const mergedMessages = (id) => {
 
 const renderList = () => {
     const list = $('#list');
-    const title = $('#listTitle');
-    const count = $('#listCount');
 
     if (state.tab === 'contacts') {
         const items = [
             ...state.contacts.users.map((item) => ({ ...item, kind: 'user' })),
             ...state.contacts.rooms.map((item) => ({ ...item, kind: 'room' }))
         ];
-        title.textContent = '联系人';
-        count.textContent = items.length;
         list.innerHTML = items.length ? items.map((item) => `
             <button class="list-item ${state.selectedContact?.id === item.id ? 'is-active' : ''}" data-contact="${esc(item.id)}" data-kind="${item.kind}">
                 ${avatarHtml(item.id, item.name, item.kind === 'room' ? '群' : '友', item.kind === 'room' ? 'avatar--room' : '')}
@@ -288,8 +284,6 @@ const renderList = () => {
             </button>
         `).join('') : emptyList('还没有联系人记录，收到消息后会自动写入。');
     } else if (state.tab === 'mappings') {
-        title.textContent = '发送映射';
-        count.textContent = state.mappings.length;
         list.innerHTML = state.mappings.length ? state.mappings.map((item) => `
             <button class="list-item ${state.selectedMapping?.id === item.id ? 'is-active' : ''}" data-mapping="${item.id}">
                 <span class="avatar avatar--room">${esc(initial(item.name, '映'))}</span>
@@ -302,8 +296,6 @@ const renderList = () => {
             </button>
         `).join('') : emptyList('还没有映射，右侧可以新增。');
     } else if (state.tab === 'sends') {
-        title.textContent = '发送记录';
-        count.textContent = state.sends.length;
         list.innerHTML = state.sends.length ? state.sends.map((item) => `
             <button class="list-item" data-send="${item.send_id}">
                 <span class="avatar ${item.type === 'text' ? '' : 'avatar--room'}">${esc(initial(typeName(item.type), '发'))}</span>
@@ -318,8 +310,6 @@ const renderList = () => {
         `).join('') : emptyList('还没有发送记录。');
     } else if (state.tab === 'messages') {
         const conversations = conversationList();
-        title.textContent = '消息记录';
-        count.textContent = conversations.length;
         list.innerHTML = conversations.length ? conversations.map((item) => {
             const name = contactName(item.id) || item.id;
             return `
@@ -337,8 +327,6 @@ const renderList = () => {
         }).join('') : emptyList('还没有收到消息。');
     } else {
         const stats = state.status?.database?.stats || [];
-        title.textContent = '概览';
-        count.textContent = stats.length;
         list.innerHTML = stats.length ? stats.map((item) => `
             <div class="list-item">
                 <span class="avatar avatar--sm">${esc(initial(item.item, '#'))}</span>
@@ -694,6 +682,7 @@ const renderMessages = () => {
 const render = () => {
     $$('.rail__btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === state.tab));
     $('#composer').classList.toggle('hidden', state.tab !== 'messages');
+    $('.chat__status').classList.toggle('hidden', state.tab !== 'overview');
     renderList();
     if (state.tab === 'overview') renderOverview();
     else if (state.tab === 'contacts') renderContacts();
@@ -761,6 +750,10 @@ const sendMessage = async () => {
             body: JSON.stringify(payload)
         });
         toast(`已加入队列 #${data.send_id}`);
+        $('#sendTarget').value = data.receive_id;
+        if (state.tab === 'messages') {
+            state.selectedChat = data.receive_id;
+        }
         $('#sendText').value = '';
         $('#sendPath').value = '';
         autoGrow();

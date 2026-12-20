@@ -114,7 +114,8 @@ def setup_workflow() -> tuple[WeChat, Schedule]:
     from .trigger import add_ping_rule
 
     # 构建。
-    sys.stdout.reconfigure(line_buffering=True)
+    sys.stdout.reconfigure(line_buffering=True, errors='replace')
+    sys.stderr.reconfigure(errors='replace')
     allow_build_without_confirm()
     db = build_database()
     print('正在连接微信客户端...')
