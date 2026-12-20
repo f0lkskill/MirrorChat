@@ -258,6 +258,7 @@ const contactName = (id) => {
 const selectChat = (id) => {
     state.selectedChat = id;
     state.scrollToBottom = true;
+    state.scrollTarget = id;
     const target = $('#sendTarget');
     if (target) target.value = id;
 };
@@ -415,7 +416,7 @@ const renderOverview = () => {
             <div class="card card--fill">
                 <div class="card__head">
                     <h3 class="card__title">最近发送</h3>
-                    <button class="btn btn--ghost btn--small" data-goto="sends">全部记录</button>
+                    <button class="btn btn--ghost btn--small hidden" data-goto="sends">全部记录</button>
                 </div>
                 <div class="card__body">
                     ${renderSendTable(state.sends.slice(0, 8))}
@@ -657,7 +658,7 @@ const renderMessageContent = (item) => {
             return `<img class="msg-image" src="/api/send_file/${item.send_id}" alt="图片" loading="lazy">`;
         }
         if (item.type === 'video' && item.send_id) {
-            return `<video class="msg-video" controls preload="metadata" src="/api/send_file/${item.send_id}"></video>`;
+            return `<video class="msg-video" controls preload="none" src="/api/send_file/${item.send_id}"></video>`;
         }
         if (item.type === 'file' && item.send_id) {
             return `
@@ -700,7 +701,7 @@ const renderMessageContent = (item) => {
     }
     if (parsed.kind === 'video') {
         return `
-            <video class="msg-video" controls preload="metadata" src="/api/media/${item.message_id}"></video>
+            <video class="msg-video" controls preload="none" src="/api/media/${item.message_id}"></video>
         `;
     }
     if (parsed.kind === 'image') {
@@ -731,8 +732,7 @@ const renderMessages = () => {
     const name = contactName(id) || id || '';
     viewHead(name || '消息记录', id ? `${id}` : '微信客户端收到的消息');
 
-    if (!id) {
-        $('#viewBody').innerHTML = `
+    if (!id) {        $('#viewBody').innerHTML = `
             <div class="section">
                 <div class="card">
                     <div class="empty-state">
@@ -748,6 +748,14 @@ const renderMessages = () => {
     const rows = mergedMessages(id);
     const body = $('#viewBody');
     const nearBottom = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    const prevTop = body.scrollTop;
+
+    // 记录旧媒体节点，重绘后按 key 复用，避免视频重复加载。
+    const oldNodes = new Map();
+    body.querySelectorAll('.bubble-row').forEach((row) => {
+        oldNodes.set(row.dataset.key, row);
+    });
+
     const account = accountInfo();
     body.innerHTML = `
         <div class="section">
@@ -757,8 +765,9 @@ const renderMessages = () => {
                         if (item.parsed && (item.parsed.kind === 'system' || item.parsed.kind === 'revoke')) {
                             return `<div class="msg-system">${esc(item.parsed.title)}</div>`;
                         }
+                        const key = item.dir === 'out' ? `out-${item.send_id}` : `in-${item.message_id}`;
                         return `
-                        <div class="bubble-row ${item.dir === 'out' ? 'is-out' : ''}">
+                        <div class="bubble-row ${item.dir === 'out' ? 'is-out' : ''}" data-key="${esc(key)}">
                             ${item.dir === 'out'
                                 ? avatarHtml(account.id, account.name, '我', 'avatar--sm')
                                 : avatarHtml(item.who, contactName(item.who), '对', 'avatar--sm')}
@@ -773,9 +782,29 @@ const renderMessages = () => {
             ` : `<div class="card"><div class="empty-state"><span class="empty-state__title">还没有聊天记录</span><span class="empty-state__hint">在下方输入框发送第一条消息。</span></div></div>`}
         </div>
     `;
-    if (nearBottom || state.scrollToBottom) {
+
+    // 复用旧的媒体节点（视频/图片），避免重绘重新加载。
+    body.querySelectorAll('.bubble-row').forEach((row) => {
+        const old = oldNodes.get(row.dataset.key);
+        if (!old) return;
+        const oldMedia = old.querySelector('video, img');
+        const newMedia = row.querySelector('video, img');
+        if (oldMedia && newMedia && oldMedia.getAttribute('src') === newMedia.getAttribute('src')) {
+            newMedia.replaceWith(oldMedia);
+        }
+    });
+    body.dataset.renderedFor = id;
+
+    // 滚动：只有主动滚到底部或用户本来就在底部时才跟随。
+    // 重绘前如果用户已经向上翻看历史，不要因为重绘把它拉回底部。
+    if (state.scrollToBottom && state.scrollTarget === id) {
         body.scrollTop = body.scrollHeight;
         state.scrollToBottom = false;
+        state.scrollTarget = null;
+    } else if (nearBottom && prevTop > 0) {
+        body.scrollTop = body.scrollHeight;
+    } else {
+        body.scrollTop = prevTop;
     }
 };
 
@@ -783,6 +812,7 @@ const render = () => {
     $$('.rail__btn').forEach((btn) => btn.classList.toggle('is-active', btn.dataset.tab === state.tab));
     $('#composer').classList.toggle('hidden', state.tab !== 'messages');
     $('.chat__status').classList.toggle('hidden', state.tab !== 'overview');
+    $('#hsplitter').classList.toggle('hidden', state.tab !== 'messages');
     renderList();
     if (state.tab === 'overview') renderOverview();
     else if (state.tab === 'contacts') renderContacts();
@@ -982,9 +1012,7 @@ const bindEvents = () => {
 
         const goTo = event.target.closest('[data-goto]');
         if (goTo) {
-            state.tab = goTo.dataset.goto;
-            await loadData();
-            render();
+            return;
         }
     });
 
@@ -1018,11 +1046,76 @@ const bindEvents = () => {
     });
 };
 
+const bindHsplitter = () => {
+    const hsplitter = $('#hsplitter');
+    const composer = $('#composer');
+    const chat = $('.chat');
+    const body = $('#viewBody');
+    if (!hsplitter || !composer) return;
+
+    // 从底部开始计算输入框高度。
+    let baseHeight = composer.getBoundingClientRect().height || 220;
+    let dragging = false;
+    let startY = 0;
+    let startHeight = 0;
+    let startScrollTop = 0;
+    let startScrollHeight = 0;
+
+    hsplitter.addEventListener('pointerdown', (event) => {
+        dragging = true;
+        try {
+            hsplitter.setPointerCapture(event.pointerId);
+        } catch {
+            // 合成事件忽略。
+        }
+        startY = event.clientY;
+        startHeight = startHeight || composer.getBoundingClientRect().height || 220;
+        startScrollTop = body.scrollTop;
+        startScrollHeight = body.scrollHeight;
+        document.body.classList.add('is-resizing-v');
+        event.preventDefault();
+    });
+
+    hsplitter.addEventListener('pointermove', (event) => {
+        if (!dragging) return;
+        const maxHeight = Math.max(160, chat.getBoundingClientRect().height - 120);
+        const height = Math.round(Math.min(Math.max(startHeight + (startY - event.clientY), 120), maxHeight));
+        composer.style.height = `${height}px`;
+        composer.style.minHeight = `${height}px`;
+        chat.style.setProperty('--composer-h', `${height}px`);
+    });
+
+    const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove('is-resizing-v');
+        // 拖动输入框后，保持消息区域原本的底部位置。
+        const shrunk = body.scrollHeight < startScrollHeight;
+        if (shrunk) {
+            body.scrollTop = body.scrollHeight;
+        } else {
+            body.scrollTop = startScrollTop;
+        }
+    };
+
+    hsplitter.addEventListener('pointerup', stop);
+    hsplitter.addEventListener('pointercancel', stop);
+
+    // 初始高度写入。
+    const syncChatHeight = () => {
+        const height = composer.getBoundingClientRect().height;
+        chat.style.setProperty('--composer-h', `${height}px`);
+        baseHeight = height;
+    };
+    requestAnimationFrame(syncChatHeight);
+    window.addEventListener('resize', syncChatHeight);
+};
+
 // 侧栏拖拽
 
 const bindSplitter = () => {
     const splitter = $('#splitter');
-    if (!splitter) return;
+    if (!$('.splitter')) return;
 
     const root = document.documentElement;
     let dragging = false;
@@ -1070,6 +1163,7 @@ const bindSplitter = () => {
 const boot = async () => {
     bindEvents();
     bindSplitter();
+    bindHsplitter();
     await loadStatus();
     await loadData();
     render();

@@ -21,10 +21,10 @@
                 <button class="rail__btn" data-tab="contacts" title="联系人" aria-label="联系人">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm0 2c-4 0-7 2-7 4.5V21h14v-2.5C19 16 16 14 12 14Z"/></svg>
                 </button>
-                <button class="rail__btn" data-tab="mappings" title="映射" aria-label="映射">
+                <button class="rail__btn hidden" data-tab="mappings" title="映射" aria-label="映射">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6v6H4V5Zm10 8h6v6h-6v-6ZM7 11v4h7v2H5V11h2Zm10-2h-4V7h6v2h-2Z"/></svg>
                 </button>
-                <button class="rail__btn" data-tab="sends" title="发送记录" aria-label="发送记录">
+                <button class="rail__btn hidden" data-tab="sends" title="发送记录" aria-label="发送记录">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 21 3l-8 18-2.5-7.5L3 11Z"/></svg>
                 </button>
                 <button class="rail__btn" data-tab="messages" title="消息记录" aria-label="消息记录">
@@ -66,6 +66,8 @@
             </header>
 
             <div class="chat__body" id="viewBody"></div>
+
+            <div class="hsplitter" id="hsplitter" role="separator" aria-orientation="horizontal" aria-label="调整输入框高度"></div>
 
             <footer class="composer hidden" id="composer">
                 <div class="composer__toolbar">

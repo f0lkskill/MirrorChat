@@ -212,6 +212,8 @@ svg {
     min-height: 0;
     background: var(--t-surface);
     border-right: 1px solid var(--t-border);
+    min-width: var(--t-sidebar-min, 220px);
+    max-width: var(--t-sidebar-max, 560px);
 }
 
 .splitter {
@@ -225,13 +227,17 @@ svg {
     touch-action: none;
 }
 
-.splitter::after {
+.splitter::after,
+.hsplitter::after {
     content: '';
     position: absolute;
-    inset: 0 2px;
     border-radius: var(--t-radius-pill);
     background: transparent;
     transition: background var(--t-dur) var(--t-ease);
+}
+
+.splitter::after {
+    inset: 0 2px;
 }
 
 .splitter:hover::after,
@@ -240,10 +246,46 @@ body.is-resizing .splitter::after {
     opacity: .45;
 }
 
-body.is-resizing,
-body.is-resizing * {
-    cursor: col-resize !important;
+.hsplitter {
+    position: relative;
+    z-index: 6;
+    height: 6px;
+    flex: none;
+    margin-top: -3px;
+    cursor: row-resize;
+    touch-action: none;
+}
+
+.hsplitter::after {
+    content: '';
+    position: absolute;
+    inset: 2px 0;
+    border-radius: var(--t-radius-pill);
+    background: transparent;
+    transition: background var(--t-dur) var(--t-ease);
+}
+
+.hsplitter:hover::after,
+body.is-resizing-v .hsplitter::after {
+    background: var(--t-accent);
+    opacity: .45;
+}
+
+body.is-resizing-v,
+body.is-resizing-v * {
+    cursor: row-resize !important;
     user-select: none;
+}
+
+.composer {
+    flex: none;
+    min-height: 120px;
+    max-height: 70vh;
+    overflow: auto;
+}
+
+.composer__input {
+    min-height: 40px;
 }
 
 .sidebar__head {
@@ -1289,6 +1331,32 @@ body.is-resizing * {
     padding: var(--t-space-2) var(--t-space-5) var(--t-space-3);
     border-top: 1px solid var(--t-border);
     background: #19191a;
+    flex: none;
+    min-height: 120px;
+    max-height: 70vh;
+    overflow: auto;
+}
+
+.composer__editor {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 40px;
+}
+
+.composer__input {
+    flex: 1;
+    width: 100%;
+    min-height: 40px;
+    max-height: none;
+    padding: var(--t-space-2) 0;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--t-text);
+    font: inherit;
+    line-height: 1.6;
+    resize: none;
 }
 
 .composer__toolbar {
