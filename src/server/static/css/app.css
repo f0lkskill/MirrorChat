@@ -502,11 +502,14 @@ svg {
 }
 
 .chat__body {
+    display: flex;
     flex: 1;
+    flex-direction: column;
     min-height: 0;
     overflow-x: hidden;
     overflow-y: auto;
     padding: var(--t-space-5);
+    overscroll-behavior: contain;
 }
 
 /* 区块与卡片 */
@@ -518,6 +521,17 @@ svg {
     max-width: 1040px;
     min-width: 0;
     margin: 0 auto;
+}
+
+.section--fill {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.section--fill > :not(.card--fill) {
+    flex: none;
 }
 
 .section__head {
@@ -574,6 +588,19 @@ svg {
 .card--interactive:hover {
     border-color: var(--t-border-strong);
     transform: translateY(-1px);
+}
+
+.card--fill {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.card--fill .card__body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 /* 状态卡 */

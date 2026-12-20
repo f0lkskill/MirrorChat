@@ -368,7 +368,7 @@ const renderOverview = () => {
     `;
 
     $('#viewBody').innerHTML = `
-        <div class="section">
+        <div class="section section--fill">
             <div class="profile">
                 ${avatarHtml(info.id, info.name, '微', 'profile__avatar')}
                 <div class="profile__body">
@@ -386,7 +386,7 @@ const renderOverview = () => {
                 ${statusCard('Web 服务', true, '端口 8080')}
             </div>
 
-            <div class="card">
+            <div class="card card--fill">
                 <div class="card__head">
                     <h3 class="card__title">最近发送</h3>
                     <button class="btn btn--ghost btn--small" data-goto="sends">全部记录</button>
