@@ -356,7 +356,6 @@ const renderOverview = () => {
     const info = data?.runtime?.login_info || {};
     const db = data?.database || {};
     const ports = data?.ports || {};
-    const stats = db.stats || [];
 
     viewHead('概览', 'MirrorChat 管理台');
 
@@ -385,23 +384,6 @@ const renderOverview = () => {
                 ${statusCard('工作流', ports.workflow, '端口 49153')}
                 ${statusCard('数据库', Boolean(db.ok), db.ok ? 'PostgreSQL 已连接' : (db.error || '未连接'))}
                 ${statusCard('Web 服务', true, '端口 8080')}
-            </div>
-
-            <div class="card">
-                <div class="card__head">
-                    <h3 class="card__title">数据库统计</h3>
-                    <span class="eyebrow">stats_wechat</span>
-                </div>
-                <div class="card__body">
-                    ${stats.length ? `<div class="stats-grid">${stats.map((item) => {
-                        const isNumber = /^\d+$/.test(String(item.value));
-                        return `
-                        <div class="stat ${isNumber ? '' : 'stat--text'}">
-                            <div class="stat__value ${isNumber ? '' : 'stat__value--text'}" title="${esc(item.value)}">${esc(item.value)}</div>
-                            <div class="stat__label">${esc(statName(item.item, item.comment))}</div>
-                        </div>`;
-                    }).join('')}</div>` : `<div class="empty-state"><span class="empty-state__hint">暂无统计数据</span></div>`}
-                </div>
             </div>
 
             <div class="card">
