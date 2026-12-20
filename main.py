@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 """
-EasyWxWorkflow entry point.
-A minimal WeChat workflow: reply trigger and scheduled message sending.
+EasyWxWorkflow 入口。
+最小微信工作流：消息触发回复、定时发送消息。
 """
 
 from reydb import Database
@@ -18,14 +18,14 @@ __all__ = ('main',)
 
 def build_database() -> Database:
     """
-    Build the database with the `wechat` engine.
+    构建带有 `wechat` 数据库引擎的数据库对象。
 
-    Returns
-    -------
-    `Database` instance.
+    返回
+    ----
+    `Database` 实例。
     """
 
-    # Build.
+    # 构建。
     db = Database()
     db(
         'wechat',
@@ -41,25 +41,25 @@ def build_database() -> Database:
 
 def build_wechat(db: Database) -> WeChat:
     """
-    Build the `WeChat` instance with database and server client.
+    使用数据库和服务客户端构建 `WeChat` 实例。
 
-    Parameters
-    ----------
-    db : `Database` instance.
+    参数
+    ----
+    db : `Database` 实例。
 
-    Returns
-    -------
-    `WeChat` instance.
+    返回
+    ----
+    `WeChat` 实例。
     """
 
-    # Server client.
+    # 服务客户端。
     sclient = ServerClient(
         settings.server_username,
         settings.server_password,
         url=settings.server_url
     )
 
-    # WeChat.
+    # 微信对象。
     wechat = WeChat(
         db,
         sclient,
@@ -74,22 +74,22 @@ def build_wechat(db: Database) -> WeChat:
 
 def print_runtime_info(wechat: WeChat, limit: int = 20) -> None:
     """
-    Print login information and cached contacts.
+    打印登录信息和已缓存联系人。
 
-    Parameters
-    ----------
-    wechat : `WeChat` instance.
-    limit : Maximum number of contacts to print per table.
+    参数
+    ----
+    wechat : `WeChat` 实例。
+    limit : 每张表最多打印的联系人数量。
     """
 
-    # Login.
+    # 登录信息。
     info = wechat.client.login_info
     if info is None:
-        print('Not logged in.')
+        print('未登录。')
         return
-    print(f"Logged in : {info['name']} ({info['id']}) account={info['account']}")
+    print(f"已登录 : {info['name']} ({info['id']}) 账号={info['account']}")
 
-    # Contact.
+    # 联系人。
     engine = wechat.db.db.wechat
     try:
         users = engine.execute.select(
@@ -105,72 +105,72 @@ def print_runtime_info(wechat: WeChat, limit: int = 20) -> None:
             limit=limit
         ).to_table()
     except BaseException as exc:  # noqa: BLE001
-        print(f'Read contacts failed: {exc}')
+        print(f'读取联系人失败：{exc}')
         return
 
-    # Print.
-    print(f'Contacts cached (last {limit}): user={len(users)}, room={len(rooms)}')
+    # 打印。
+    print(f'已缓存联系人（最近 {limit} 条）：好友={len(users)}，群={len(rooms)}')
     for item in users:
-        print(f"  user | {item['name'] or '-'} | {item['user_id']}")
+        print(f"  好友 | {item['name'] or '-'} | {item['user_id']}")
     for item in rooms:
-        print(f"  room | {item['name'] or '-'} | {item['room_id']}")
+        print(f"  群聊 | {item['name'] or '-'} | {item['room_id']}")
 
 
 def add_ping_rule(wechat: WeChat) -> None:
     """
-    Add an example trigger rule: reply `pong` when receiving `ping`.
+    添加示例触发规则：收到 `ping` 时回复 `pong`。
 
-    Parameters
-    ----------
-    wechat : `WeChat` instance.
+    参数
+    ----
+    wechat : `WeChat` 实例。
     """
 
     def reply_ping(message: WeChatMessage) -> None:
         """
-        Reply `pong` to `ping`, continue to next rule otherwise.
+        对 `ping` 回复 `pong`，否则继续执行下一条规则。
 
-        Parameters
-        ----------
-        message : `WeChatMessage` instance.
+        参数
+        ----
+        message : `WeChatMessage` 实例。
         """
 
-        # Judge.
+        # 判断。
         if message.text.strip().lower() != 'ping':
 
-            # Continue.
+            # 继续。
             wechat.trigger.continue_()
 
-        # Reply.
+        # 回复。
         message.reply(
             wechat.SendTypeEnum.TEXT,
             text='pong'
         )
 
-    # Add rule.
+    # 添加规则。
     wechat.trigger_add_rule(reply_ping, level=0, is_reply=True)
 
 
 def build_schedule(wechat: WeChat, db: Database) -> Schedule:
     """
-    Build the scheduler with an example task.
+    构建带有示例任务的调度器。
 
-    Parameters
-    ----------
-    wechat : `WeChat` instance.
-    db : `Database` instance.
+    参数
+    ----
+    wechat : `WeChat` 实例。
+    db : `Database` 实例。
 
-    Returns
-    -------
-    `Schedule` instance.
+    返回
+    ----
+    `Schedule` 实例。
     """
 
-    # Build.
+    # 构建。
     schedule = Schedule(db_engine=db.wechat, echo=True)
 
-    # Task: send text message on schedule.
+    # 任务：定时发送文本消息。
     def send_text() -> None:
         """
-        Send text message to the configured target.
+        向配置的目标发送文本消息。
         """
 
         wechat.send(
@@ -179,7 +179,7 @@ def build_schedule(wechat: WeChat, db: Database) -> Schedule:
             text=settings.schedule_text
         )
 
-    # Add task.
+    # 添加任务。
     if settings.send_target:
         schedule.add_task(
             send_text,
@@ -189,7 +189,7 @@ def build_schedule(wechat: WeChat, db: Database) -> Schedule:
                 'minute': settings.schedule_minute
             },
             name='send_text',
-            note='Send text message on schedule.'
+            note='定时发送文本消息。'
         )
 
     return schedule
@@ -197,22 +197,22 @@ def build_schedule(wechat: WeChat, db: Database) -> Schedule:
 
 def main() -> None:
     """
-    Run the workflow.
+    运行工作流。
     """
 
-    # Build.
+    # 构建。
     db = build_database()
-    print('Connecting WeChat client...')
+    print('正在连接微信客户端...')
     wechat = build_wechat(db)
     print_runtime_info(wechat)
     add_ping_rule(wechat)
     schedule = build_schedule(wechat, db)
 
-    # Start.
+    # 启动。
     wechat.start()
     schedule.run()
 
-    # Keep running.
+    # 保持运行。
     try:
         wechat.keep()
     finally:

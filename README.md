@@ -13,9 +13,10 @@
 
 ### 环境要求
 
-- Python 3.12+
+- Python 3.12+（运行 `main.py`）
 - 微信客户端 `4.1.2.17`，并开启文件自动下载（上限 1024 MB）
 - `reywechat-hook` Hook 程序，与微信客户端同时运行
+  - 需要 **32 位 Python** 和 **32 位微信客户端**
 - PostgreSQL 数据库
 - `reyserver` 服务
 
@@ -47,7 +48,16 @@ copy .env.example .env
 
 ### 运行
 
-先启动微信客户端、Hook 程序和 reyserver，然后：
+先启动微信客户端、Hook 程序和 reyserver。
+
+Hook 程序需要单独使用 **32 位 Python** 环境运行：
+
+```bash
+pip install reywechat-hook
+python hook.py
+```
+
+然后再运行工作流：
 
 ```bash
 python main.py
@@ -55,11 +65,14 @@ python main.py
 
 双击 `Ctrl+C` 退出。
 
+如果出现 `need to start hook program of 'reyxbo-hook' package first`，说明 Hook 程序没有启动，或 49152 端口没有在监听。
+
 ## 项目结构
 
 ```
 main.py         入口：构建 WeChat、注册触发器、启动定时任务
 config.py       配置（pydantic-settings，读取 .env）
+hook.py         Hook 程序入口（需 32 位 Python）
 .env.example    配置示例
 requirements.txt
 ```
