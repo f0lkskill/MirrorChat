@@ -134,6 +134,12 @@ const api = async (path, options = {}) => {
 };
 
 const loadData = async () => {
+    const before = JSON.stringify({
+        contacts: state.contacts,
+        mappings: state.mappings,
+        sends: state.sends,
+        messages: state.messages
+    });
     try {
         if (state.tab === 'contacts') {
             const query = state.search ? `?search=${encodeURIComponent(state.search)}` : '';
@@ -161,6 +167,13 @@ const loadData = async () => {
     } catch (error) {
         toast(error.message, true);
     }
+    const after = JSON.stringify({
+        contacts: state.contacts,
+        mappings: state.mappings,
+        sends: state.sends,
+        messages: state.messages
+    });
+    return before !== after;
 };
 
 const loadStatus = async () => {
@@ -765,6 +778,19 @@ const render = () => {
     else if (state.tab === 'messages') renderMessages();
 };
 
+const renderKeepScroll = () => {
+    const list = $('#list');
+    const body = $('#viewBody');
+    const listTop = list.scrollTop;
+    const bodyTop = body.scrollTop;
+    const keepBottom = state.scrollToBottom;
+    render();
+    list.scrollTop = listTop;
+    if (!keepBottom) {
+        body.scrollTop = bodyTop;
+    }
+};
+
 // 发送框
 
 const updateSendButton = () => {
@@ -875,7 +901,7 @@ const bindEvents = () => {
 
     $('#refreshBtn').addEventListener('click', async () => {
         await Promise.all([loadStatus(), loadData()]);
-        render();
+        renderKeepScroll();
     });
 
     let searchTimer = null;
@@ -990,8 +1016,10 @@ const boot = async () => {
     setInterval(async () => {
         if (document.visibilityState !== 'visible') return;
         if (state.tab !== 'messages' && state.tab !== 'sends') return;
-        await loadData();
-        render();
+        const changed = await loadData();
+        if (changed) {
+            renderKeepScroll();
+        }
     }, 5000);
     $('#brandImg')?.addEventListener('error', () => {
         $('#brandImg').classList.add('hidden');
