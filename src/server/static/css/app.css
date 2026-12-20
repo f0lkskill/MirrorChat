@@ -520,7 +520,7 @@ svg {
     width: 100%;
     max-width: 1040px;
     min-width: 0;
-    margin: 0 auto;
+    margin: 0;
 }
 
 .section--fill {
