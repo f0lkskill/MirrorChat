@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     web_host: str = '127.0.0.1'
     web_port: int = 8080
 
+    # LazyLeaveLite 服务地址。
+    leave_base_url: str = 'https://LazyLeaveLite.pythonanywhere.com'
+
+    # 插件。
+    plugins_enabled: bool = True
+    plugin_autorun: str | None = 'leave'
+    plugin_autorun_delay: int = 5
+
     # 示例定时任务。
     send_target: str | None = None
     schedule_hour: int = 9

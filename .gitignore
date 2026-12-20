@@ -232,3 +232,6 @@ log/
 cache/
 .local/
 archive/
+
+# Project
+.vscode/

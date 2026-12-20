@@ -6,6 +6,8 @@
 """
 
 import sys
+import threading
+import traceback
 from json import dumps
 from pathlib import Path
 from time import strftime
@@ -17,7 +19,7 @@ from reyserver.rclient import ServerClient
 from reywechat import WeChat
 
 from config import PROJECT_ROOT, settings
-
+from plugin import PluginManager, PLUGIN_DIR
 __all__ = ('setup_workflow', 'stop_workflow', 'main')
 
 
@@ -93,13 +95,13 @@ def write_runtime_info(wechat: WeChat) -> None:
     )
 
 
-def setup_workflow() -> tuple[WeChat, Schedule]:
+def setup_workflow() -> tuple[WeChat, Schedule, PluginManager | None]:
     """
     连接微信并启动工作流组件。
 
     返回
     ----
-    `WeChat` 实例和 `Schedule` 实例。
+    `WeChat` 实例、`Schedule` 实例和 `PluginManager` 实例。
     """
 
     # 导入。
@@ -132,10 +134,38 @@ def setup_workflow() -> tuple[WeChat, Schedule]:
     wechat.start()
     schedule.run()
 
-    return wechat, schedule
+    # 插件。
+    plugins = None
+    if settings.plugins_enabled:
+        plugins = PluginManager(wechat=wechat, db=db)
+        plugins.load_all()
+        plugins.start()
+        if settings.plugin_autorun:
+            # 用独立线程等待定时任务先注册完再立即执行一次。
+            def _autorun() -> None:
+                import time
+                time.sleep(settings.plugin_autorun_delay)
+                try:
+                    plugins.run_plugin(settings.plugin_autorun)
+                except BaseException as exc:  # noqa: BLE001
+                    traceback.print_exc()
+                    print(f'[plugin] 自动运行失败：{exc}', flush=True)
+            try:
+                from threading import Thread
+                Thread(target=_autorun, daemon=True).start()
+            except BaseException:  # noqa: BLE001
+                _autorun()
+
+    def dispatch_message(message) -> None:
+        if plugins is not None:
+            plugins.dispatch('message', message=message)
+
+    wechat.receive_add_handler(dispatch_message)
+
+    return wechat, schedule, plugins
 
 
-def stop_workflow(wechat: WeChat, schedule: Schedule) -> None:
+def stop_workflow(wechat: WeChat, schedule: Schedule, plugins: PluginManager | None = None) -> None:
     """
     停止工作流组件。
 
@@ -143,8 +173,11 @@ def stop_workflow(wechat: WeChat, schedule: Schedule) -> None:
     ----
     wechat : `WeChat` 实例。
     schedule : `Schedule` 实例。
+    plugins : `PluginManager` 实例。
     """
 
+    if plugins is not None:
+        plugins.stop()
     schedule.scheduler.shutdown(wait=False)
     wechat.receive_stop()
     wechat.send_stop()
@@ -156,13 +189,13 @@ def main() -> None:
     """
 
     # 启动。
-    wechat, schedule = setup_workflow()
+    wechat, schedule, plugins = setup_workflow()
 
     # 保持运行。
     try:
         wechat.keep()
     finally:
-        stop_workflow(wechat, schedule)
+        stop_workflow(wechat, schedule, plugins)
 
 
 if __name__ == '__main__':

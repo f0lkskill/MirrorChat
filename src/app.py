@@ -6,6 +6,7 @@ MirrorChat 统一入口。
 """
 
 from bottle import run
+import traceback
 
 from config import settings
 from server.app import app, get_db, set_wechat
@@ -22,10 +23,12 @@ def main() -> None:
     # 工作流。
     wechat = None
     schedule = None
+    plugins = None
     try:
-        wechat, schedule = setup_workflow()
+        wechat, schedule, plugins = setup_workflow()
         set_wechat(wechat)
     except BaseException as exc:  # noqa: BLE001
+        traceback.print_exc()
         print(f'工作流启动失败：{exc}')
 
     # Web 服务。
@@ -41,7 +44,7 @@ def main() -> None:
         )
     finally:
         if wechat is not None and schedule is not None:
-            stop_workflow(wechat, schedule)
+            stop_workflow(wechat, schedule, plugins)
 
 
 if __name__ == '__main__':
