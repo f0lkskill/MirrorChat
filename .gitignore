@@ -6,6 +6,8 @@ __pycache__/
 # C extensions
 *.so
 
+.local/
+
 # Distribution / packaging
 .Python
 build/
@@ -153,6 +155,7 @@ activemq-data/
 .env
 .envrc
 .venv
+.venv32
 env/
 venv/
 ENV/
