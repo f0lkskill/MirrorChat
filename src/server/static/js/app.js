@@ -41,6 +41,16 @@ const initial = (name, fallback = '?') => {
     return text ? [...text][0] : fallback;
 };
 
+const typeIcon = (type) => {
+    const icons = {
+        text: '<svg viewBox="0 0 24 24"><path d="M4 5h16v3H4V5Zm0 5h16v3H4v-3Zm0 5h10v3H4v-3Z"/></svg>',
+        image: '<svg viewBox="0 0 24 24"><path d="M4 5h16v14H4V5Zm2 2v10h12V7H6Zm2 8 2.5-3 2 2.4 1.6-1.8L17 15H8Z"/></svg>',
+        video: '<svg viewBox="0 0 24 24"><path d="M4 5h12v14H4V5Zm2 2v10h8V7H6Zm10 3 4-3v10l-4-3v-4Z"/></svg>',
+        file: '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6V3Zm2 2v14h8V8h-3V5H8Zm2 6h6v2h-6v-2Zm0 4h6v2h-6v-2Z"/></svg>'
+    };
+    return icons[type] || icons.text;
+};
+
 const typeName = (type) => {
     const map = {
         text: '文本',
@@ -314,7 +324,7 @@ const renderList = () => {
     } else if (state.tab === 'sends') {
         list.innerHTML = state.sends.length ? state.sends.map((item) => `
             <button class="list-item" data-send="${item.send_id}">
-                <span class="avatar ${item.type === 'text' ? '' : 'avatar--room'}">${esc(initial(typeName(item.type), '发'))}</span>
+                <span class="avatar ${item.type === 'text' ? '' : 'avatar--room'}">${typeIcon(item.type)}</span>
                 <span class="list-item__body">
                     <span class="list-item__top">
                         <span class="list-item__name">${esc(typeName(item.type))} · ${esc(shortId(item.receive_id))}</span>

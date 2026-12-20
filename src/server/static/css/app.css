@@ -429,6 +429,11 @@ body.is-resizing * {
     object-fit: cover;
 }
 
+.avatar svg {
+    width: 18px;
+    height: 18px;
+}
+
 .avatar--brand {
     border-radius: 10px;
 }
