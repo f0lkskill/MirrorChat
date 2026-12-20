@@ -206,11 +206,44 @@ svg {
 /* 侧栏 */
 
 .sidebar {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-height: 0;
     background: var(--t-surface);
     border-right: 1px solid var(--t-border);
+}
+
+.splitter {
+    position: absolute;
+    top: 0;
+    right: -3px;
+    z-index: 6;
+    width: 6px;
+    height: 100%;
+    cursor: col-resize;
+    touch-action: none;
+}
+
+.splitter::after {
+    content: '';
+    position: absolute;
+    inset: 0 2px;
+    border-radius: var(--t-radius-pill);
+    background: transparent;
+    transition: background var(--t-dur) var(--t-ease);
+}
+
+.splitter:hover::after,
+body.is-resizing .splitter::after {
+    background: var(--t-accent);
+    opacity: .45;
+}
+
+body.is-resizing,
+body.is-resizing * {
+    cursor: col-resize !important;
+    user-select: none;
 }
 
 .sidebar__head {
@@ -893,6 +926,7 @@ svg {
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     justify-content: center;
+    white-space: nowrap;
 }
 
 .badge--success {
@@ -933,10 +967,20 @@ svg {
     display: flex;
     gap: var(--t-space-2);
     align-items: flex-start;
+    justify-content: flex-start;
+    width: 100%;
 }
 
 .bubble-row.is-out {
-    flex-direction: row-reverse;
+    justify-content: flex-end;
+}
+
+.bubble-row.is-out .avatar {
+    order: 2;
+}
+
+.bubble-row.is-out .bubble {
+    order: 1;
 }
 
 .bubble {
@@ -1142,6 +1186,7 @@ svg {
     border-bottom: 1px solid var(--t-border);
     text-align: left;
     vertical-align: top;
+    white-space: nowrap;
 }
 
 .table th {
@@ -1164,6 +1209,14 @@ svg {
     font-size: var(--t-fs-xs);
     color: var(--t-text-muted);
     overflow-wrap: anywhere;
+}
+
+.cell-ellipsis {
+    display: block;
+    max-width: 340px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .table__empty {
@@ -1397,6 +1450,10 @@ svg {
     }
 
     .sidebar {
+        display: none;
+    }
+
+    .splitter {
         display: none;
     }
 }

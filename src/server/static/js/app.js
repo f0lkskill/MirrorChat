@@ -429,16 +429,19 @@ const renderSendTable = (rows) => {
             <table class="table">
                 <thead><tr><th>ID</th><th>类型</th><th>接收人</th><th>内容</th><th>状态</th><th>时间</th></tr></thead>
                 <tbody>
-                    ${rows.map((item) => `
+                    ${rows.map((item) => {
+                        const content = item.parameter?.text || item.parameter?.file_path || '';
+                        return `
                         <tr>
                             <td>${esc(item.send_id)}</td>
                             <td>${esc(typeName(item.type))}</td>
-                            <td class="table__mono">${esc(item.receive_id)}</td>
-                            <td>${esc(item.parameter?.text || item.parameter?.file_path || '')}</td>
+                            <td class="table__mono"><span class="cell-ellipsis" title="${esc(item.receive_id)}">${esc(item.receive_id)}</span></td>
+                            <td><span class="cell-ellipsis" title="${esc(content)}">${esc(content)}</span></td>
                             <td>${statusBadge(item.status)}</td>
                             <td class="table__mono">${esc(shortTime(item.create_time))}</td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -1005,10 +1008,58 @@ const bindEvents = () => {
     });
 };
 
+// 侧栏拖拽
+
+const bindSplitter = () => {
+    const splitter = $('#splitter');
+    if (!splitter) return;
+
+    const root = document.documentElement;
+    let dragging = false;
+
+    // 恢复宽度。
+    const saved = localStorage.getItem('mirrorchat.sidebarWidth');
+    if (saved) {
+        root.style.setProperty('--t-sidebar-w', `${saved}px`);
+    }
+
+    // 拖拽。
+    splitter.addEventListener('pointerdown', (event) => {
+        dragging = true;
+        try {
+            splitter.setPointerCapture(event.pointerId);
+        } catch {
+            // 合成事件没有真实指针时忽略。
+        }
+        document.body.classList.add('is-resizing');
+        event.preventDefault();
+    });
+
+    splitter.addEventListener('pointermove', (event) => {
+        if (!dragging) return;
+        const railWidth = $('.rail')?.getBoundingClientRect().width || 64;
+        const maxWidth = Math.min(560, window.innerWidth * 0.45);
+        const width = Math.round(Math.min(Math.max(event.clientX - railWidth, 220), maxWidth));
+        root.style.setProperty('--t-sidebar-w', `${width}px`);
+    });
+
+    const stop = () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove('is-resizing');
+        const width = parseInt(getComputedStyle(root).getPropertyValue('--t-sidebar-w'), 10);
+        localStorage.setItem('mirrorchat.sidebarWidth', String(width));
+    };
+
+    splitter.addEventListener('pointerup', stop);
+    splitter.addEventListener('pointercancel', stop);
+};
+
 // 启动
 
 const boot = async () => {
     bindEvents();
+    bindSplitter();
     await loadStatus();
     await loadData();
     render();
