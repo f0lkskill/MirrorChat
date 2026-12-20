@@ -1,2 +1,70 @@
 # EasyWxWorkflow
+
 简单的微信自动工作流，支持创建定时发送消息，定时发送文件和简单的集成内容和前端网页总览数据信息。
+
+## 最小化开始
+
+当前最小版本实现了：
+
+- 连接微信客户端（通过 `reywechat` + Hook 程序）
+- 消息触发器示例：收到 `ping` 自动回复 `pong`
+- 定时任务示例：每天定时发送一条文本消息
+- 定时任务记录写入数据库（`schedule` 表）
+
+### 环境要求
+
+- Python 3.12+
+- 微信客户端 `4.1.2.17`，并开启文件自动下载（上限 1024 MB）
+- `reywechat-hook` Hook 程序，与微信客户端同时运行
+- PostgreSQL 数据库
+- `reyserver` 服务
+
+### 安装
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 配置
+
+复制 `.env.example` 为 `.env`，按实际环境修改：
+
+```bash
+copy .env.example .env
+```
+
+主要配置项：
+
+| 配置 | 说明 |
+| --- | --- |
+| `EWW_DB_*` | PostgreSQL 连接信息 |
+| `EWW_SERVER_*` | reyserver 连接信息 |
+| `EWW_SEND_TARGET` | 定时消息接收人/群 ID，留空则禁用定时任务 |
+| `EWW_SCHEDULE_HOUR` / `EWW_SCHEDULE_MINUTE` | 定时时间（24 小时制） |
+| `EWW_SCHEDULE_TEXT` | 定时发送的文本内容 |
+
+### 运行
+
+先启动微信客户端、Hook 程序和 reyserver，然后：
+
+```bash
+python main.py
+```
+
+双击 `Ctrl+C` 退出。
+
+## 项目结构
+
+```
+main.py         入口：构建 WeChat、注册触发器、启动定时任务
+config.py       配置（pydantic-settings，读取 .env）
+.env.example    配置示例
+requirements.txt
+```
+
+## 后续
+
+- 定时发送文件：使用 `wechat.send(wechat.SendTypeEnum.FILE, receive_id=..., file_path=...)`
+- 前端网页总览：后续接入 reyserver 提供的 Web 接口
