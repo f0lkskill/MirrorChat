@@ -46,6 +46,7 @@ const typeName = (type) => {
         text: '文本',
         image: '图片',
         file: '文件',
+        video: '视频',
         1: '文本',
         3: '图片',
         34: '语音',
@@ -629,6 +630,9 @@ const renderMessageContent = (item) => {
         if (item.type === 'image' && item.send_id) {
             return `<img class="msg-image" src="/api/send_file/${item.send_id}" alt="图片" loading="lazy">`;
         }
+        if (item.type === 'video' && item.send_id) {
+            return `<video class="msg-video" controls preload="metadata" src="/api/send_file/${item.send_id}"></video>`;
+        }
         if (item.type === 'file' && item.send_id) {
             return `
                 <a class="msg-file" href="/api/send_file/${item.send_id}" target="_blank" rel="noopener">
@@ -832,7 +836,10 @@ const uploadAndSend = async (file) => {
         }
 
         // 立即入队发送。
-        const type = String(file.type || '').startsWith('image/') ? 'image' : 'file';
+        const mime = String(file.type || '');
+        const type = mime.startsWith('image/') ? 'image'
+            : mime.startsWith('video/') ? 'video'
+                : 'file';
         const data = await api('/api/send', {
             method: 'POST',
             body: JSON.stringify({

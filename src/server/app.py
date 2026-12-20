@@ -308,7 +308,7 @@ def api_send_file(send_id: int):
         if not path.is_file():
             return HTTPResponse(status=404, body='文件不存在')
 
-        if table[0].get('type') == 'image':
+        if table[0].get('type') in ('image', 'video'):
             return static_file(path.name, root=str(path.parent))
         return static_file(path.name, root=str(path.parent), download=True)
     except BaseException as exc:  # noqa: BLE001
@@ -412,6 +412,7 @@ def api_messages():
             limit=limit
         ).to_table()
         for item in table:
+            item['message_id'] = str(item['message_id'])
             item['parsed'] = parse_wechat_xml(str(item.get('data') or ''))
     except BaseException as exc:  # noqa: BLE001
         return api_error(str(exc), 500)
@@ -554,8 +555,8 @@ def api_send():
     text = data.get('text')
     file_path = data.get('file_path')
 
-    if send_type not in ('text', 'file', 'image'):
-        return api_error('type 必须是 text、file 或 image')
+    if send_type not in ('text', 'file', 'image', 'video'):
+        return api_error('type 必须是 text、file、image 或 video')
 
     try:
         db = get_db()

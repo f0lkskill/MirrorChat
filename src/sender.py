@@ -12,7 +12,7 @@ from reydb import Database
 
 __all__ = ('SendType', 'enqueue_message', 'main')
 
-type SendType = Literal['text', 'file', 'image']
+type SendType = Literal['text', 'file', 'image', 'video']
 
 
 def enqueue_message(
