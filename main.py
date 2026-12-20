@@ -15,6 +15,7 @@ from reywechat import WeChat
 from reywechat.rreceive import WeChatMessage
 
 from config import settings
+from database import build_database
 
 __all__ = ('main',)
 
@@ -30,29 +31,6 @@ def allow_build_without_confirm() -> None:
         print(sql)
 
     DatabaseBuild.input_confirm_build = input_confirm_build
-
-
-def build_database() -> Database:
-    """
-    构建带有 `wechat` 数据库引擎的数据库对象。
-
-    返回
-    ----
-    `Database` 实例。
-    """
-
-    # 构建。
-    db = Database()
-    db(
-        'wechat',
-        host=settings.db_host,
-        port=settings.db_port,
-        username=settings.db_username,
-        password=settings.db_password,
-        database=settings.db_database
-    )
-
-    return db
 
 
 def build_wechat(db: Database) -> WeChat:
@@ -283,7 +261,7 @@ def main() -> None:
     """
 
     # 构建。
-    sys.stdout.reconfigure(line_buffering=True)
+    sys.stdout.reconfigure(line_buffering=True) # type: ignore
     allow_build_without_confirm()
     db = build_database()
     print('正在连接微信客户端...')

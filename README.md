@@ -67,11 +67,35 @@ python main.py
 
 如果出现 `need to start hook program of 'reyxbo-hook' package first`，说明 Hook 程序没有启动，或 49152 端口没有在监听。
 
+### 向指定联系人/群发送消息
+
+在 `main.py` 运行期间，另开一个终端：
+
+```bash
+python send.py wxid_xxx "你好"
+python send.py wxid_xxx --image D:\a.png
+python send.py wxid_xxx --file D:\a.pdf
+python send.py 123456@chatroom "群消息"
+```
+
+`send.py` 只把消息写入数据库的 `message_send` 表，由 `main.py` 的发送队列实际发送。先预演可以加 `--dry-run`。
+
+图片和文件使用本地路径，不需要 `reyserver`；只有通过 `wechat.send` 的队列上传方式才需要文件服务。
+
+已知联系人/群 ID 时，也可以直接查询信息：
+
+```python
+wechat.client.get_contact_info(wxid)   # 联系人信息
+wechat.client.get_room_info(room_id)   # 群信息
+```
+
 ## 项目结构
 
 ```
 main.py         入口：构建 WeChat、注册触发器、启动定时任务
 config.py       配置（pydantic-settings，读取 .env）
+database.py     数据库构建
+send.py         命令行发送文本消息
 hook.py         Hook 程序入口（需 32 位 Python）
 .env.example    配置示例
 requirements.txt
