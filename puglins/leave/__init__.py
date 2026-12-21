@@ -9,9 +9,10 @@ Leave 插件：生成请假条视频并发送给当前账号。
 - 手动：发送 `leave` 消息给当前账号（`on_message` 事件）
 """
 
+from datetime import datetime, time, timedelta
 from json import loads
 from pathlib import Path
-from random import uniform
+from random import randint, uniform
 from time import sleep
 from uuid import uuid4
 
@@ -20,7 +21,15 @@ from httpx import Client
 from config import PROJECT_ROOT, settings
 from plugin import PluginContext, on_schedule
 
-__all__ = ('run', 'scheduled', 'register', 'handle', 'send_video')
+__all__ = (
+    'run',
+    'scheduled',
+    'register',
+    'handle',
+    'send_video',
+    'build_leave_payload',
+    'random_apply_times'
+)
 
 LLL_BASE_URL = settings.leave_base_url or 'https://LazyLeaveLite.pythonanywhere.com'
 PROFILE_FILE = PROJECT_ROOT / '.local' / 'profile.json'
@@ -28,6 +37,14 @@ VIDEO_DIR = PROJECT_ROOT / 'cache' / 'plugins' / 'leave'
 # 视频生成后随机等待时长范围（秒）：0~5 分钟。
 WAIT_MIN_SECONDS = 0
 WAIT_MAX_SECONDS = 300
+# 自动运行时间：工作日 17:00。
+SCHEDULE_HOUR = 17
+SCHEDULE_MINUTE = 0
+# 合理的申请时间段起始时间（当天 08:00），审批间隔 3~60 分钟。
+DAY_START_HOUR = 8
+APPROVE_GAP_MIN_MINUTES = 3
+APPROVE_GAP_MAX_MINUTES = 60
+TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
 
 
 def load_profile() -> dict:
@@ -72,17 +89,107 @@ def build_headers() -> dict[str, str]:
     return headers
 
 
-def generate_video() -> Path:
+def _today_value(value: object, date_text: str) -> str:
+    """
+    把时间字段的日期部分替换为指定日期，保留原时间部分。
+
+    参数
+    ----
+    value : 原始时间文本。
+    date_text : 目标日期（YYYY-MM-DD）。
+
+    返回
+    ----
+    替换日期后的时间文本。
+    """
+
+    text = str(value or '').strip()
+    if not text:
+        return text
+    for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%H:%M:%S', '%H:%M'):
+        try:
+            parsed = datetime.strptime(text, fmt)
+            return f'{date_text} {parsed.strftime("%H:%M:%S")}'
+        except ValueError:
+            continue
+    return text
+
+
+def random_apply_times(now: datetime | None = None) -> tuple[str, str]:
+    """
+    随机生成当天合理的申请时间与审批时间。
+    两个时间均不超过自动运行时间（当天 17:00），也不超过当前时间。
+
+    参数
+    ----
+    now : 当前时间，默认取系统时间。
+
+    返回
+    ----
+    (applyTime, approveTime)，格式为 `YYYY-MM-DD HH:MM:SS`。
+    """
+
+    current = now or datetime.now()
+    today = current.date()
+    run_at = datetime.combine(today, time(SCHEDULE_HOUR, SCHEDULE_MINUTE))
+    cap = min(current, run_at).replace(second=0, microsecond=0)
+    window_start = datetime.combine(today, time(DAY_START_HOUR, 0))
+    # 凌晨手动触发时，回退到当天 00:00 作为起始时间。
+    if cap < window_start:
+        window_start = datetime.combine(today, time(0, 0))
+
+    total = max(0, int((cap - window_start).total_seconds() // 60))
+    apply_offset = randint(0, max(0, total - APPROVE_GAP_MIN_MINUTES))
+    remaining = max(0, total - apply_offset)
+    gap = randint(min(APPROVE_GAP_MIN_MINUTES, remaining), min(APPROVE_GAP_MAX_MINUTES, remaining))
+    approve_offset = min(total, apply_offset + gap)
+
+    apply_time = window_start + timedelta(minutes=apply_offset)
+    approve_time = window_start + timedelta(minutes=approve_offset)
+    return apply_time.strftime(TIME_FORMAT), approve_time.strftime(TIME_FORMAT)
+
+
+def build_leave_payload(now: datetime | None = None) -> dict:
+    """
+    基于 `.local\\profile.json` 生成当天请假数据。
+    `startTime`/`endTime` 使用当天日期，`applyTime`/`approveTime` 随机生成且不超过运行时间。
+
+    参数
+    ----
+    now : 当前时间，默认取系统时间。
+
+    返回
+    ----
+    可直接提交给 LazyLeaveLite 的数据。
+    """
+
+    current = now or datetime.now()
+    data = load_profile()
+    date_text = current.strftime('%Y-%m-%d')
+    data['startTime'] = _today_value(data.get('startTime'), date_text)
+    data['endTime'] = _today_value(data.get('endTime'), date_text)
+    data['applyTime'], data['approveTime'] = random_apply_times(current)
+    return data
+
+
+def generate_video(payload: dict | None = None) -> Path:
     """
     请求 LazyLeaveLite 生成请假条视频并下载到本地。
+
+    参数
+    ----
+    payload : 请假数据，默认自动生成当天数据。
 
     返回
     ----
     本地视频路径。
     """
 
+    if payload is None:
+        payload = build_leave_payload()
+
     with Client(headers=build_headers(), follow_redirects=True, timeout=150.0) as client:
-        response = client.post(f'{LLL_BASE_URL}/api/video/generate', json=load_profile())
+        response = client.post(f'{LLL_BASE_URL}/api/video/generate', json=payload)
         data = response.json()
         if not response.is_success or not data.get('ok'):
             raise RuntimeError(f"生成视频失败：{data.get('message') or response.status_code}")
@@ -139,7 +246,15 @@ def run(ctx: PluginContext) -> int:
     """
 
     ctx.log('开始申请请假条视频', url=LLL_BASE_URL)
-    file_path = generate_video()
+    payload = build_leave_payload()
+    ctx.log(
+        '已生成当天请假数据',
+        start=payload.get('startTime'),
+        end=payload.get('endTime'),
+        apply=payload.get('applyTime'),
+        approve=payload.get('approveTime')
+    )
+    file_path = generate_video(payload)
     delay = uniform(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
     ctx.log('视频已生成，随机等待后发送', path=str(file_path), wait=round(delay, 1))
     sleep(delay)
@@ -172,7 +287,7 @@ def register(ctx: PluginContext) -> None:
     ctx.on('message', lambda **payload: handle(ctx, payload.get('message')))
 
 
-@on_schedule('0 17 * * 1-5')
+@on_schedule(f'0 {SCHEDULE_HOUR} * * 1-5')
 def scheduled(ctx: PluginContext) -> int:
     """
     每个工作日（周一至周五）17:00 自动生成并发送请假条视频。
