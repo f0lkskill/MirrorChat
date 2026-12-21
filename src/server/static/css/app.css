@@ -1254,16 +1254,13 @@ body.is-resizing-v * {
 
 /* 终端日志 */
 
-.terminal-card,
-.section--fill > .terminal-card {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
+.terminal-card {
+    flex: none;
 }
 
+/* 终端标题栏上下留白，避免贴住下方日志区域。 */
 .terminal-card .card__head {
-    flex: none;
+    padding-bottom: var(--t-space-3);
 }
 
 .terminal-actions {
@@ -1282,9 +1279,7 @@ body.is-resizing-v * {
 }
 
 .terminal {
-    flex: 1;
-    min-height: 180px;
-    max-height: none;
+    height: 200px;
     overflow-y: auto;
     padding: var(--t-space-2) var(--t-space-4);
     background: #0a0a0b;

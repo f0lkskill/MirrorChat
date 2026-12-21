@@ -178,6 +178,8 @@ const loadData = async () => {
             }
         } else if (state.tab === 'plugins') {
             state.plugins = (await api('/api/plugins')).plugins;
+        } else {
+            state.sends = (await api('/api/sends?limit=12')).sends;
         }
     } catch (error) {
         toast(error.message, true);
@@ -416,6 +418,12 @@ const renderOverview = () => {
                 ${statusCard('工作流', ports.workflow, `端口 ${ports.workflow_port || 49153}`)}
                 ${statusCard('数据库', Boolean(db.ok), db.ok ? 'PostgreSQL 已连接' : (db.error || '未连接'))}
                 ${statusCard('Web 服务', true, `端口 ${ports.web_port || 8080}`)}
+            </div>
+
+            <div class="card card--fill">
+                <div class="card__body">
+                    ${renderSendTable(state.sends.slice(0, 8))}
+                </div>
             </div>
 
             <div class="card terminal-card">
