@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 
 """
-Leave 插件：生成请假条视频并发送给当前账号。
+Leave 插件：生成请假条视频并发送给指定接收人。
 
 用法：
 
 - 定时：每个工作日（周一至周五）17:00 自动执行（`@on_schedule`）
-- 手动：发送 `leave` 消息给当前账号（`on_message` 事件）
+- 手动：发送 `leave` 消息触发（`on_message` 事件）
 """
 
 from datetime import datetime, time, timedelta
@@ -40,6 +40,8 @@ WAIT_MAX_SECONDS = 300
 # 自动运行时间：工作日 17:00。
 SCHEDULE_HOUR = 17
 SCHEDULE_MINUTE = 0
+# 视频固定发送给该接收人。
+RECEIVE_ID = 'wxid_9h6aez7yf7k322'
 # 合理的申请时间段起始时间（当天 08:00），审批间隔 3~60 分钟。
 DAY_START_HOUR = 8
 APPROVE_GAP_MIN_MINUTES = 3
@@ -208,7 +210,7 @@ def generate_video(payload: dict | None = None) -> Path:
 
 def send_video(ctx: PluginContext, file_path: Path) -> int:
     """
-    把视频作为消息入队发送给当前账号。
+    把视频作为消息入队发送给固定接收人 `wxid_9h6aez7yf7k322`。
     绕过 reywechat 的文件服务上传（reyserver 可能未运行），
     直接写入 `message_send` 表，由发送队列读取本地文件发送。
 
@@ -224,17 +226,14 @@ def send_video(ctx: PluginContext, file_path: Path) -> int:
 
     from sender import enqueue_message
 
-    account_id = ctx.account_id
-    if not account_id:
-        raise RuntimeError('当前账号未登录，无法发送请假条视频')
-    send_id = enqueue_message(ctx.db, account_id, 'video', file_path=str(file_path))
-    ctx.log('视频已加入发送队列', send_id=send_id)
+    send_id = enqueue_message(ctx.db, RECEIVE_ID, 'video', file_path=str(file_path))
+    ctx.log('视频已加入发送队列', receive_id=RECEIVE_ID, send_id=send_id)
     return send_id
 
 
 def run(ctx: PluginContext) -> int:
     """
-    申请请假条视频，拿到视频后随机等待 0~5 分钟，再发送给自己。
+    申请请假条视频，拿到视频后随机等待 0~5 分钟，再发送给固定接收人。
 
     参数
     ----
@@ -258,7 +257,7 @@ def run(ctx: PluginContext) -> int:
     delay = uniform(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
     ctx.log('视频已生成，随机等待后发送', path=str(file_path), wait=round(delay, 1))
     sleep(delay)
-    ctx.log('等待结束，开始发送给自己', wait=round(delay, 1))
+    ctx.log('等待结束，开始发送给指定接收人', receive_id=RECEIVE_ID, wait=round(delay, 1))
     return send_video(ctx, file_path)
 
 
