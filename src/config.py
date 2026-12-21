@@ -53,7 +53,7 @@ class Settings(BaseSettings):
 
     # 插件。
     plugins_enabled: bool = True
-    plugin_autorun: str | None = 'leave'
+    plugin_autorun: str | None = None
     plugin_autorun_delay: int = 5
 
     # 示例定时任务。

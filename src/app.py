@@ -9,7 +9,8 @@ from bottle import run
 import traceback
 
 from config import settings
-from server.app import app, get_db, set_wechat
+from logbus import bind_stdout, log_bus
+from server.app import app, get_db, set_wechat, set_plugins
 from workflow.app import setup_workflow, stop_workflow
 
 __all__ = ('main',)
@@ -20,6 +21,9 @@ def main() -> None:
     启动工作流和 Web 服务。
     """
 
+    # 绑定日志总线（在一切输出之前）。
+    bind_stdout()
+
     # 工作流。
     wechat = None
     schedule = None
@@ -27,6 +31,8 @@ def main() -> None:
     try:
         wechat, schedule, plugins = setup_workflow()
         set_wechat(wechat)
+        set_plugins(plugins)
+        log_bus.push('工作流与插件系统已就绪', 'SUCCESS', source='system')
     except BaseException as exc:  # noqa: BLE001
         traceback.print_exc()
         print(f'工作流启动失败：{exc}')

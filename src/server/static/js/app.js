@@ -13,7 +13,12 @@ const state = {
     search: '',
     selectedContact: null,
     selectedMapping: null,
-    selectedChat: null
+    selectedChat: null,
+    plugins: [],
+    selectedPlugin: null,
+    logs: [],
+    logAfter: 0,
+    logAutoScroll: true
 };
 
 // 工具
@@ -171,6 +176,8 @@ const loadData = async () => {
                 const first = conversationList()[0];
                 if (first) selectChat(first.id);
             }
+        } else if (state.tab === 'plugins') {
+            state.plugins = (await api('/api/plugins')).plugins;
         } else {
             state.sends = (await api('/api/sends?limit=12')).sends;
         }
@@ -407,10 +414,10 @@ const renderOverview = () => {
             </div>
 
             <div class="status-grid">
-                ${statusCard('Hook 程序', ports.hook, `端口 ${state.status ? '' : ''}49152`)}
-                ${statusCard('工作流', ports.workflow, '端口 49153')}
+                ${statusCard('Hook 程序', ports.hook, `端口 ${ports.hook_port || 49152}`)}
+                ${statusCard('工作流', ports.workflow, `端口 ${ports.workflow_port || 49153}`)}
                 ${statusCard('数据库', Boolean(db.ok), db.ok ? 'PostgreSQL 已连接' : (db.error || '未连接'))}
-                ${statusCard('Web 服务', true, '端口 8080')}
+                ${statusCard('Web 服务', true, `端口 ${ports.web_port || 8080}`)}
             </div>
 
             <div class="card card--fill">
@@ -422,6 +429,17 @@ const renderOverview = () => {
                     ${renderSendTable(state.sends.slice(0, 8))}
                 </div>
             </div>
+
+            <div class="card terminal-card">
+                <div class="card__head">
+                    <h3 class="card__title">终端日志</h3>
+                    <div class="terminal-actions">
+                        <label class="toggle"><input type="checkbox" id="logAutoScroll" ${state.logAutoScroll ? 'checked' : ''}> 自动滚动</label>
+                        <button class="btn btn--ghost btn--small" id="logClearBtn">清空</button>
+                    </div>
+                </div>
+                <div class="terminal" id="terminal"></div>
+            </div>
         </div>
     `;
 
@@ -429,6 +447,129 @@ const renderOverview = () => {
         loadStatus();
         loadData().then(render);
     });
+    $('#logAutoScroll')?.addEventListener('change', (e) => {
+        state.logAutoScroll = e.target.checked;
+    });
+    $('#logClearBtn')?.addEventListener('click', async () => {
+        await api('/api/logs', { method: 'DELETE' });
+        state.logs = [];
+        state.logAfter = 0;
+        renderTerminal();
+    });
+    renderTerminal();
+};
+
+const renderTerminal = () => {
+    const node = $('#terminal');
+    if (!node) return;
+    node.innerHTML = state.logs.length ? state.logs.map((item) => `
+        <div class="log-row log-row--${esc(item.level)}">
+            <span class="log-time">${esc(item.time.slice(11))}</span>
+            <span class="log-level">${esc(item.level)}</span>
+            <span class="log-source">[${esc(item.source)}]</span>
+            <span class="log-msg">${esc(item.message)}</span>
+        </div>
+    `).join('') : `<div class="terminal-empty">等待日志…</div>`;
+    if (state.logAutoScroll) {
+        node.scrollTop = node.scrollHeight;
+    }
+};
+
+const loadLogs = async () => {
+    try {
+        const data = await api(`/api/logs?after=${state.logAfter}&limit=300`);
+        if (data.logs.length) {
+            state.logs.push(...data.logs);
+            state.logAfter = data.logs[data.logs.length - 1].id;
+            if (state.logs.length > 1000) state.logs = state.logs.slice(-1000);
+            if (state.tab === 'overview') renderTerminal();
+        }
+    } catch {
+        // 忽略。
+    }
+};
+
+const runPlugin = async (name) => {
+    try {
+        await api(`/api/plugins/${encodeURIComponent(name)}/run`, { method: 'POST' });
+        toast(`已触发插件 ${name}`);
+        state.logAfter = 0;
+        state.logs = [];
+        setTimeout(loadLogs, 1000);
+    } catch (error) {
+        toast(error.message, true);
+    }
+};
+
+const renderPlugins = () => {
+    viewHead('插件', '插件列表与运行日志');
+    const body = $('#viewBody');
+    const selected = state.plugins.find((p) => p.name === state.selectedPlugin);
+
+    body.innerHTML = `
+        <div class="section">
+            <div class="card">
+                <div class="card__head"><h3 class="card__title">插件</h3><span class="badge">${state.plugins.length}</span></div>
+                <div class="plugin-list">
+                    ${state.plugins.length ? state.plugins.map((p) => `
+                        <button class="plugin-item ${state.selectedPlugin === p.name ? 'is-active' : ''}" data-plugin="${esc(p.name)}">
+                            <span class="plugin-item__icon">${p.activated ? '▶' : '⏸'}</span>
+                            <span class="plugin-item__body">
+                                <span class="plugin-item__name">${esc(p.name)}</span>
+                                <span class="plugin-item__desc">${esc(p.description || '无描述')}</span>
+                            </span>
+                            <span class="badge ${p.schedule ? 'badge--success' : ''}">${p.schedule ? '定时' : '事件'}</span>
+                        </button>
+                    `).join('') : `<div class="empty-state"><span class="empty-state__title">没有插件</span></div>`}
+                </div>
+            </div>
+
+            ${selected ? `
+                <div class="card">
+                    <div class="card__head">
+                        <h3 class="card__title">${esc(selected.name)}</h3>
+                        <button class="btn btn--primary btn--small" data-run-plugin="${esc(selected.name)}">立即运行</button>
+                    </div>
+                    <div class="card__body">
+                        <div class="plugin-meta">
+                            <div class="plugin-meta__row"><span>入口</span><code>${esc(selected.entry || '-')}</code></div>
+                            <div class="plugin-meta__row"><span>任务</span><code>${esc(selected.job || '-')}</code></div>
+                            <div class="plugin-meta__row"><span>定时</span><code>${esc(selected.schedule || '无')}</code></div>
+                            <div class="plugin-meta__row"><span>状态</span><code>${selected.activated ? '已激活' : '未激活'}</code></div>
+                            <div class="plugin-meta__row"><span>目录</span><code>${esc(selected.directory)}</code></div>
+                        </div>
+                        <h4 class="plugin-subtitle">注册功能</h4>
+                        <div class="plugin-handlers">
+                            ${Object.entries(selected.handlers || {}).length ? Object.entries(selected.handlers).map(([event, funcs]) => `
+                                <div class="plugin-handler">
+                                    <span class="badge badge--success">${esc(event)}</span>
+                                    <code>${funcs.map((f) => esc(f)).join(', ')}</code>
+                                </div>
+                            `).join('') : `<div class="hint">未注册事件处理器</div>`}
+                        </div>
+                        <h4 class="plugin-subtitle">日志</h4>
+                        <div class="terminal terminal--plugin" id="pluginTerminal"></div>
+                    </div>
+                </div>
+            ` : `<div class="card"><div class="empty-state"><span class="empty-state__title">选择一个插件查看详情</span></div></div>`}
+        </div>
+    `;
+
+    const refreshPluginTerminal = () => {
+        const node = $('#pluginTerminal');
+        if (!node) return;
+        const logs = state.logs.filter((l) => l.source === selected.name);
+        node.innerHTML = logs.length ? logs.map((item) => `
+            <div class="log-row log-row--${esc(item.level)}">
+                <span class="log-time">${esc(item.time.slice(11))}</span>
+                <span class="log-level">${esc(item.level)}</span>
+                <span class="log-msg">${esc(item.message)}</span>
+            </div>
+        `).join('') : `<div class="terminal-empty">暂无该插件日志</div>`;
+        node.scrollTop = node.scrollHeight;
+    };
+    refreshPluginTerminal();
+    state._refreshPluginTerminal = refreshPluginTerminal;
 };
 
 const renderSendTable = (rows) => {
@@ -819,6 +960,7 @@ const render = () => {
     else if (state.tab === 'mappings') renderMappings();
     else if (state.tab === 'sends') renderSends();
     else if (state.tab === 'messages') renderMessages();
+    else if (state.tab === 'plugins') renderPlugins();
 };
 
 const renderKeepScroll = () => {
@@ -937,6 +1079,9 @@ const bindEvents = () => {
             state.selectedContact = null;
             state.selectedMapping = null;
             state.selectedChat = null;
+            state.logAfter = 0;
+            state.logs = [];
+            await loadLogs();
             await loadData();
             render();
         });
@@ -959,6 +1104,19 @@ const bindEvents = () => {
     });
 
     document.addEventListener('click', async (event) => {
+        const plugin = event.target.closest('[data-plugin]');
+        if (plugin) {
+            state.selectedPlugin = plugin.dataset.plugin;
+            render();
+            return;
+        }
+
+        const runBtn = event.target.closest('[data-run-plugin]');
+        if (runBtn) {
+            runPlugin(runBtn.dataset.runPlugin);
+            return;
+        }
+
         const chat = event.target.closest('[data-chat]');
         if (chat) {
             selectChat(chat.dataset.chat);
@@ -1166,16 +1324,19 @@ const boot = async () => {
     bindHsplitter();
     await loadStatus();
     await loadData();
+    await loadLogs();
     render();
     setInterval(loadStatus, 15000);
     setInterval(async () => {
         if (document.visibilityState !== 'visible') return;
+        await loadLogs();
+        if (state.tab === 'plugins' && state._refreshPluginTerminal) state._refreshPluginTerminal();
         if (state.tab !== 'messages' && state.tab !== 'sends') return;
         const changed = await loadData();
         if (changed) {
             renderKeepScroll();
         }
-    }, 5000);
+    }, 3000);
     $('#brandImg')?.addEventListener('error', () => {
         $('#brandImg').classList.add('hidden');
         $('#brandIcon').classList.remove('hidden');

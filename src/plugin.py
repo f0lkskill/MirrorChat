@@ -63,7 +63,10 @@ class PluginDefinition:
     directory: Path
     register: Callable[[PluginContext], Any] | None = None
     schedule: str | None = None
+    job: Callable[[PluginContext], Any] | None = None
     handlers: dict[str, list[Callable[..., Any]]] = field(default_factory=dict)
+    # 运行时通过 `ctx.on` 订阅的事件处理函数名，仅用于展示。
+    runtime_handlers: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass
@@ -103,6 +106,15 @@ class PluginContext:
         """
 
         self.manager.add_listener(event, handler)
+        # 记录到插件定义，供 Web 面板展示。
+        definition = self.manager.definitions.get(self.name)
+        if definition is not None:
+            names = definition.runtime_handlers.setdefault(event, [])
+            handler_name = getattr(handler, '__name__', 'anonymous')
+            if handler_name == '<lambda>':
+                handler_name = 'lambda'
+            if handler_name not in names:
+                names.append(handler_name)
 
     # ------------------------------------------------------------ 微信
 
@@ -201,8 +213,22 @@ class PluginContext:
         data : 附加数据。
         """
 
+        from logbus import log_bus
+
         suffix = ''.join(f' {key}={value!r}' for key, value in data.items())
-        print(f'[plugin:{self.name}] {message}{suffix}', flush=True)
+        text = f'{message}{suffix}'
+        log_bus.push(text, 'PLUGIN', source=self.name)
+        # 直接写入底层 stdout，避免被日志总线重复收集。
+        import sys
+
+        stream = sys.stdout
+        while hasattr(stream, 'original'):
+            stream = stream.original
+        try:
+            stream.write(f'[plugin:{self.name}] {text}\n')
+            stream.flush()
+        except BaseException:  # noqa: BLE001
+            pass
 
     def path(self, relative: str) -> Path:
         """
@@ -231,8 +257,7 @@ class _Loader:
         self._plugin_name: str | None = None
 
     def reset(self, plugin_name: str | None = None) -> None:
-        self._current = {'register': None, 'schedule': None, 'handlers': {}}
-        self._plugin_name = plugin_name
+        self._current = {'register': None, 'schedule': None, 'handlers': {}, 'job': None}
 
     def finish(self) -> dict[str, Any]:
         current = self._current or {}
@@ -241,19 +266,23 @@ class _Loader:
         return current
 
     def set_register(self, func: Callable, schedule: str | None = None) -> None:
+        """
+        记录插件入口函数（启动时执行一次）。
+        """
         if self._current is None:
-            self._current = {'register': None, 'schedule': None, 'handlers': {}}
-        # 同一个插件有多个 @on_schedule 时，以第一个为准，其余包装成串行调用。
-        previous = self._current.get('register')
-        if previous is not None:
-            def chain(*args: Any, _prev=previous, _func=func, **kwargs: Any) -> Any:
-                result = _prev(*args, **kwargs)
-                return _func(*args, **kwargs)
-            self._current['register'] = chain
-        else:
-            self._current['register'] = func
+            self._current = {'register': None, 'schedule': None, 'handlers': {}, 'job': None}
+        self._current['register'] = func
         if schedule and not self._current.get('schedule'):
             self._current['schedule'] = schedule
+
+    def set_job(self, func: Callable, schedule: str) -> None:
+        """
+        记录定时任务函数（只在 cron 触发时执行，不在启动时执行）。
+        """
+        if self._current is None:
+            self._current = {'register': None, 'schedule': None, 'handlers': {}, 'job': None}
+        self._current['job'] = func
+        self._current['schedule'] = schedule
 
     def add_handler(self, event: str, func: Callable) -> None:
         if self._current is None:
@@ -296,7 +325,7 @@ def on_schedule(
     """
 
     def wrapper(func: Callable[..., Any]) -> Callable[..., Any]:
-        loader.set_register(func, schedule)
+        loader.set_job(func, schedule)
         return func
 
     return wrapper
@@ -496,7 +525,8 @@ class PluginManager:
             name=metadata.get('name') or name,
             directory=directory,
             register=collected.get('register') or metadata.get('register'),
-            schedule=collected.get('schedule') or metadata.get('schedule')
+            schedule=collected.get('schedule') or metadata.get('schedule'),
+            job=collected.get('job')
         )
         for event, handlers in collected.get('handlers', {}).items():
             definition.handlers.setdefault(event, []).extend(handlers)
@@ -625,11 +655,12 @@ class PluginManager:
         def run() -> None:
             definition = manager.definitions[plugin_name]
             ctx = manager.contexts[plugin_name]
-            if not definition.register:
+            job = definition.job or definition.register
+            if not job:
                 return
             try:
                 ctx.log('定时触发')
-                definition.register(ctx)
+                job(ctx)
             except BaseException as exc:  # noqa: BLE001
                 ctx.log(f'定时任务失败：{exc}')
                 traceback.print_exc()
@@ -662,21 +693,55 @@ class PluginManager:
         ctx = self.contexts[name]
         # 还没激活的话先激活（不重复触发）。
         self.activate(name)
-        if not definition.register:
+        job = definition.job or definition.register
+        if not job:
             raise RuntimeError(f'插件没有可执行的入口：{name}')
         ctx.log('手动执行')
-        return definition.register(ctx)
+        return job(ctx)
 
     def list_plugins(self) -> list[dict]:
         """
-        列出全部插件。
+        列出全部插件（含注册功能信息）。
         """
 
-        return [
-            {
+        result = []
+        for name, definition in self.definitions.items():
+            handlers = {
+                event: [getattr(handler, '__name__', str(handler)) for handler in items]
+                for event, items in definition.handlers.items()
+            }
+            # 合并运行时通过 `ctx.on` 订阅的处理函数。
+            for event, names in definition.runtime_handlers.items():
+                bucket = handlers.setdefault(event, [])
+                for handler_name in names:
+                    if handler_name not in bucket:
+                        bucket.append(handler_name)
+            # 入口函数。
+            entry = definition.register
+            job = definition.job
+            description = ((job or entry).__doc__ or '').strip().split('\n')[0] if (job or entry) else ''
+            result.append({
                 'name': name,
                 'schedule': definition.schedule,
-                'directory': str(definition.directory)
-            }
-            for name, definition in self.definitions.items()
-        ]
+                'directory': str(definition.directory),
+                'activated': name in self._activated,
+                'entry': getattr(entry, '__name__', None) if entry else None,
+                'job': getattr(job, '__name__', None) if job else None,
+                'handlers': handlers,
+                'description': description
+            })
+        return result
+
+    def plugin_info(self, name: str) -> dict | None:
+        """
+        单个插件详情。
+
+        参数
+        ----
+        name : 插件名。
+        """
+
+        for item in self.list_plugins():
+            if item['name'] == name:
+                return item
+        return None

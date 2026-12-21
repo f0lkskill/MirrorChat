@@ -27,8 +27,9 @@ from mapping import (
 )
 from sender import enqueue_message
 from wechat_xml import parse_wechat_xml
+from logbus import log_bus, LEVEL_COLORS
 
-__all__ = ('app', 'get_db', 'set_wechat', 'main')
+__all__ = ('app', 'get_db', 'set_wechat', 'set_plugins', 'main')
 
 SERVER_ROOT = Path(__file__).resolve().parent
 STATIC_ROOT = SERVER_ROOT / 'static'
@@ -40,6 +41,20 @@ MEDIA_ROOT = PROJECT_ROOT / 'cache' / 'media'
 app = Bottle()
 _db: Database | None = None
 _wechat = None
+_plugins = None
+
+
+def set_plugins(plugins) -> None:
+    """
+    保存插件管理器实例，供 Web 管理台使用。
+
+    参数
+    ----
+    plugins : `PluginManager` 实例。
+    """
+
+    global _plugins
+    _plugins = plugins
 
 
 def set_wechat(wechat) -> None:
@@ -328,7 +343,10 @@ def api_status():
         'ports': {
             'hook': is_port_open(settings.send_port),
             'workflow': is_port_open(settings.receive_port),
-            'web': True
+            'web': True,
+            'hook_port': settings.send_port,
+            'workflow_port': settings.receive_port,
+            'web_port': settings.web_port
         }
     }
 
@@ -580,6 +598,80 @@ def api_send():
         return api_error(str(exc), 500)
 
     return json_response({'ok': True, 'send_id': send_id, 'receive_id': receive_id})
+
+
+@app.get('/api/plugins')
+def api_plugins():
+    """
+    插件列表。
+    """
+
+    if _plugins is None:
+        return json_response({'ok': True, 'plugins': []})
+
+    try:
+        return json_response({'ok': True, 'plugins': _plugins.list_plugins()})
+    except BaseException as exc:  # noqa: BLE001
+        return api_error(str(exc), 500)
+
+
+@app.post('/api/plugins/<name>/run')
+def api_plugin_run(name: str):
+    """
+    手动运行插件。
+
+    参数
+    ----
+    name : 插件名。
+    """
+
+    if _plugins is None:
+        return api_error('插件系统未启动', 503)
+
+    from threading import Thread
+
+    def run_plugin() -> None:
+        """
+        后台执行插件。
+        """
+
+        try:
+            _plugins.run_plugin(name)
+        except BaseException as exc:  # noqa: BLE001
+            log_bus.push(f'插件 {name} 运行失败：{exc}', 'ERROR', source=name)
+
+    Thread(target=run_plugin, daemon=True).start()
+    log_bus.push(f'手动触发插件 {name}', 'SYSTEM', source='web')
+    return json_response({'ok': True, 'name': name})
+
+
+@app.get('/api/logs')
+def api_logs():
+    """
+    全局日志（增量）。
+    """
+
+    try:
+        after = int(request.query.get('after', '0'))
+        limit = min(int(request.query.get('limit', '200')), 500)
+        level = request.query.get('level') or None
+        return json_response({
+            'ok': True,
+            'logs': log_bus.query(after=after, limit=limit, level=level),
+            'colors': LEVEL_COLORS
+        })
+    except BaseException as exc:  # noqa: BLE001
+        return api_error(str(exc), 500)
+
+
+@app.delete('/api/logs')
+def api_logs_clear():
+    """
+    清空日志。
+    """
+
+    log_bus.clear()
+    return json_response({'ok': True})
 
 
 def main() -> None:
