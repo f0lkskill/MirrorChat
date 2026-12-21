@@ -600,7 +600,8 @@ body.is-resizing-v * {
     width: 100%;
     max-width: 1040px;
     min-width: 0;
-    margin: 0;
+    /* 内容区在可用宽度内水平居中。 */
+    margin: 0 auto;
 }
 
 .section--fill {
@@ -1253,7 +1254,15 @@ body.is-resizing-v * {
 
 /* 终端日志 */
 
-.terminal-card {
+.terminal-card,
+.section--fill > .terminal-card {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.terminal-card .card__head {
     flex: none;
 }
 
@@ -1273,7 +1282,9 @@ body.is-resizing-v * {
 }
 
 .terminal {
-    height: 200px;
+    flex: 1;
+    min-height: 180px;
+    max-height: none;
     overflow-y: auto;
     padding: var(--t-space-2) var(--t-space-4);
     background: #0a0a0b;
