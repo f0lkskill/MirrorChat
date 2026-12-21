@@ -5,12 +5,14 @@ Leave 插件：生成请假条视频并发送给当前账号。
 
 用法：
 
-- 定时：每天 9 点自动执行（`@on_schedule`）
+- 定时：每个工作日（周一至周五）17:00 自动执行（`@on_schedule`）
 - 手动：发送 `leave` 消息给当前账号（`on_message` 事件）
 """
 
 from json import loads
 from pathlib import Path
+from random import uniform
+from time import sleep
 from uuid import uuid4
 
 from httpx import Client
@@ -23,6 +25,9 @@ __all__ = ('run', 'scheduled', 'register', 'handle', 'send_video')
 LLL_BASE_URL = settings.leave_base_url or 'https://LazyLeaveLite.pythonanywhere.com'
 PROFILE_FILE = PROJECT_ROOT / '.local' / 'profile.json'
 VIDEO_DIR = PROJECT_ROOT / 'cache' / 'plugins' / 'leave'
+# 视频生成后随机等待时长范围（秒）：0~5 分钟。
+WAIT_MIN_SECONDS = 0
+WAIT_MAX_SECONDS = 300
 
 
 def load_profile() -> dict:
@@ -122,7 +127,7 @@ def send_video(ctx: PluginContext, file_path: Path) -> int:
 
 def run(ctx: PluginContext) -> int:
     """
-    生成请假条视频并发送给当前账号。
+    申请请假条视频，拿到视频后随机等待 0~5 分钟，再发送给自己。
 
     参数
     ----
@@ -133,9 +138,12 @@ def run(ctx: PluginContext) -> int:
     发送 ID。
     """
 
-    ctx.log('开始生成请假条视频', url=LLL_BASE_URL)
+    ctx.log('开始申请请假条视频', url=LLL_BASE_URL)
     file_path = generate_video()
-    ctx.log('视频已生成，准备发送', path=str(file_path))
+    delay = uniform(WAIT_MIN_SECONDS, WAIT_MAX_SECONDS)
+    ctx.log('视频已生成，随机等待后发送', path=str(file_path), wait=round(delay, 1))
+    sleep(delay)
+    ctx.log('等待结束，开始发送给自己', wait=round(delay, 1))
     return send_video(ctx, file_path)
 
 
@@ -164,10 +172,10 @@ def register(ctx: PluginContext) -> None:
     ctx.on('message', lambda **payload: handle(ctx, payload.get('message')))
 
 
-@on_schedule('0 9 * * *')
+@on_schedule('0 17 * * 1-5')
 def scheduled(ctx: PluginContext) -> int:
     """
-    每天 9 点自动生成并发送请假条视频。
+    每个工作日（周一至周五）17:00 自动生成并发送请假条视频。
     也可以设置 `MC_PLUGIN_AUTORUN=leave` 在启动后立即运行一次。
     """
 
