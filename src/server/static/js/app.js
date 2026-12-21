@@ -359,6 +359,19 @@ const renderList = () => {
                 </button>
             `;
         }).join('') : emptyList('还没有收到消息。');
+    } else if (state.tab === 'plugins') {
+        list.innerHTML = state.plugins.length ? state.plugins.map((p) => `
+            <button class="list-item ${state.selectedPlugin === p.name ? 'is-active' : ''}" data-plugin="${esc(p.name)}">
+                <span class="avatar avatar--room">${esc(initial(p.name, '插'))}</span>
+                <span class="list-item__body">
+                    <span class="list-item__top">
+                        <span class="list-item__name">${esc(p.name)}</span>
+                        <span class="list-item__time">${p.schedule ? '定时' : '事件'}</span>
+                    </span>
+                    <span class="list-item__preview">${esc(p.description || '无描述')}</span>
+                </span>
+            </button>
+        `).join('') : emptyList('还没有插件。');
     } else {
         const stats = state.status?.database?.stats || [];
         list.innerHTML = stats.length ? stats.map((item) => `
@@ -502,52 +515,49 @@ const renderPlugins = () => {
     const body = $('#viewBody');
     const selected = state.plugins.find((p) => p.name === state.selectedPlugin);
 
+    if (!selected) {
+        body.innerHTML = `
+            <div class="section">
+                <div class="card">
+                    <div class="empty-state">
+                        <span class="empty-state__title">选择一个插件</span>
+                        <span class="empty-state__hint">在左侧列表中选择插件后，这里会显示详情与日志。</span>
+                    </div>
+                </div>
+            </div>
+        `;
+        state._refreshPluginTerminal = null;
+        return;
+    }
+
     body.innerHTML = `
         <div class="section">
             <div class="card">
-                <div class="card__head"><h3 class="card__title">插件</h3><span class="badge">${state.plugins.length}</span></div>
-                <div class="plugin-list">
-                    ${state.plugins.length ? state.plugins.map((p) => `
-                        <button class="plugin-item ${state.selectedPlugin === p.name ? 'is-active' : ''}" data-plugin="${esc(p.name)}">
-                            <span class="plugin-item__icon">${p.activated ? '▶' : '⏸'}</span>
-                            <span class="plugin-item__body">
-                                <span class="plugin-item__name">${esc(p.name)}</span>
-                                <span class="plugin-item__desc">${esc(p.description || '无描述')}</span>
-                            </span>
-                            <span class="badge ${p.schedule ? 'badge--success' : ''}">${p.schedule ? '定时' : '事件'}</span>
-                        </button>
-                    `).join('') : `<div class="empty-state"><span class="empty-state__title">没有插件</span></div>`}
+                <div class="card__head">
+                    <h3 class="card__title">${esc(selected.name)}</h3>
+                    <button class="btn btn--primary btn--small" data-run-plugin="${esc(selected.name)}">立即运行</button>
+                </div>
+                <div class="card__body">
+                    <div class="plugin-meta">
+                        <div class="plugin-meta__row"><span>入口</span><code>${esc(selected.entry || '-')}</code></div>
+                        <div class="plugin-meta__row"><span>任务</span><code>${esc(selected.job || '-')}</code></div>
+                        <div class="plugin-meta__row"><span>定时</span><code>${esc(selected.schedule || '无')}</code></div>
+                        <div class="plugin-meta__row"><span>状态</span><code>${selected.activated ? '已激活' : '未激活'}</code></div>
+                        <div class="plugin-meta__row"><span>目录</span><code>${esc(selected.directory)}</code></div>
+                    </div>
+                    <h4 class="plugin-subtitle">注册功能</h4>
+                    <div class="plugin-handlers">
+                        ${Object.entries(selected.handlers || {}).length ? Object.entries(selected.handlers).map(([event, funcs]) => `
+                            <div class="plugin-handler">
+                                <span class="badge badge--success">${esc(event)}</span>
+                                <code>${funcs.map((f) => esc(f)).join(', ')}</code>
+                            </div>
+                        `).join('') : `<div class="hint">未注册事件处理器</div>`}
+                    </div>
+                    <h4 class="plugin-subtitle">日志</h4>
+                    <div class="terminal terminal--plugin" id="pluginTerminal"></div>
                 </div>
             </div>
-
-            ${selected ? `
-                <div class="card">
-                    <div class="card__head">
-                        <h3 class="card__title">${esc(selected.name)}</h3>
-                        <button class="btn btn--primary btn--small" data-run-plugin="${esc(selected.name)}">立即运行</button>
-                    </div>
-                    <div class="card__body">
-                        <div class="plugin-meta">
-                            <div class="plugin-meta__row"><span>入口</span><code>${esc(selected.entry || '-')}</code></div>
-                            <div class="plugin-meta__row"><span>任务</span><code>${esc(selected.job || '-')}</code></div>
-                            <div class="plugin-meta__row"><span>定时</span><code>${esc(selected.schedule || '无')}</code></div>
-                            <div class="plugin-meta__row"><span>状态</span><code>${selected.activated ? '已激活' : '未激活'}</code></div>
-                            <div class="plugin-meta__row"><span>目录</span><code>${esc(selected.directory)}</code></div>
-                        </div>
-                        <h4 class="plugin-subtitle">注册功能</h4>
-                        <div class="plugin-handlers">
-                            ${Object.entries(selected.handlers || {}).length ? Object.entries(selected.handlers).map(([event, funcs]) => `
-                                <div class="plugin-handler">
-                                    <span class="badge badge--success">${esc(event)}</span>
-                                    <code>${funcs.map((f) => esc(f)).join(', ')}</code>
-                                </div>
-                            `).join('') : `<div class="hint">未注册事件处理器</div>`}
-                        </div>
-                        <h4 class="plugin-subtitle">日志</h4>
-                        <div class="terminal terminal--plugin" id="pluginTerminal"></div>
-                    </div>
-                </div>
-            ` : `<div class="card"><div class="empty-state"><span class="empty-state__title">选择一个插件查看详情</span></div></div>`}
         </div>
     `;
 
@@ -1079,6 +1089,7 @@ const bindEvents = () => {
             state.logs = [];
             await loadLogs();
             await loadData();
+            if (state.tab === 'plugins') renderList();
             render();
         });
     });
@@ -1103,7 +1114,8 @@ const bindEvents = () => {
         const plugin = event.target.closest('[data-plugin]');
         if (plugin) {
             state.selectedPlugin = plugin.dataset.plugin;
-            render();
+            renderPlugins();
+            renderList();
             return;
         }
 

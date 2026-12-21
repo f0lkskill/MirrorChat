@@ -1339,62 +1339,6 @@ body.is-resizing-v * {
 
 /* 插件面板 */
 
-.plugin-list {
-    display: grid;
-    gap: var(--t-space-1);
-    padding: var(--t-space-2);
-}
-
-.plugin-item {
-    display: flex;
-    align-items: center;
-    gap: var(--t-space-3);
-    padding: var(--t-space-2) var(--t-space-3);
-    border-radius: var(--t-radius-md);
-    background: transparent;
-    color: var(--t-text);
-    text-align: left;
-    transition: background var(--t-dur) var(--t-ease);
-}
-
-.plugin-item:hover {
-    background: var(--t-surface-2);
-}
-
-.plugin-item.is-active {
-    background: var(--t-surface-hover);
-}
-
-.plugin-item__icon {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    flex: none;
-    border-radius: var(--t-radius-md);
-    background: var(--t-accent-soft);
-    color: var(--t-accent);
-}
-
-.plugin-item__body {
-    flex: 1;
-    min-width: 0;
-}
-
-.plugin-item__name {
-    display: block;
-    font-weight: 600;
-}
-
-.plugin-item__desc {
-    display: block;
-    overflow: hidden;
-    color: var(--t-text-muted);
-    font-size: var(--t-fs-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 .plugin-meta {
     display: grid;
     gap: var(--t-space-2);
