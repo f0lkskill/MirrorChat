@@ -42,10 +42,10 @@ SCHEDULE_HOUR = 17
 SCHEDULE_MINUTE = 0
 # 视频固定发送给该接收人。
 RECEIVE_ID = 'wxid_9h6aez7yf7k322'
-# 合理的申请时间段起始时间（当天 08:00），审批间隔 3~60 分钟。
+# 合理的申请时间段起始时间（当天 08:00），审批间隔 3~60 分钟，精确到秒随机。
 DAY_START_HOUR = 8
-APPROVE_GAP_MIN_MINUTES = 3
-APPROVE_GAP_MAX_MINUTES = 60
+APPROVE_GAP_MIN_SECONDS = 3 * 60
+APPROVE_GAP_MAX_SECONDS = 60 * 60
 TIME_FORMAT = '%Y-%m-%d %H:%M:%S'
 
 
@@ -120,7 +120,8 @@ def _today_value(value: object, date_text: str) -> str:
 def random_apply_times(now: datetime | None = None) -> tuple[str, str]:
     """
     随机生成当天合理的申请时间与审批时间。
-    两个时间均不超过自动运行时间（当天 17:00），也不超过当前时间。
+    两个时间均不超过自动运行时间（当天 17:00），也不超过当前时间；
+    时、分、秒全部随机。
 
     参数
     ----
@@ -134,20 +135,23 @@ def random_apply_times(now: datetime | None = None) -> tuple[str, str]:
     current = now or datetime.now()
     today = current.date()
     run_at = datetime.combine(today, time(SCHEDULE_HOUR, SCHEDULE_MINUTE))
-    cap = min(current, run_at).replace(second=0, microsecond=0)
+    cap = min(current, run_at).replace(microsecond=0)
     window_start = datetime.combine(today, time(DAY_START_HOUR, 0))
     # 凌晨手动触发时，回退到当天 00:00 作为起始时间。
     if cap < window_start:
         window_start = datetime.combine(today, time(0, 0))
 
-    total = max(0, int((cap - window_start).total_seconds() // 60))
-    apply_offset = randint(0, max(0, total - APPROVE_GAP_MIN_MINUTES))
+    total = max(0, int((cap - window_start).total_seconds()))
+    apply_offset = randint(0, max(0, total - APPROVE_GAP_MIN_SECONDS))
     remaining = max(0, total - apply_offset)
-    gap = randint(min(APPROVE_GAP_MIN_MINUTES, remaining), min(APPROVE_GAP_MAX_MINUTES, remaining))
+    gap = randint(
+        min(APPROVE_GAP_MIN_SECONDS, remaining),
+        min(APPROVE_GAP_MAX_SECONDS, remaining)
+    )
     approve_offset = min(total, apply_offset + gap)
 
-    apply_time = window_start + timedelta(minutes=apply_offset)
-    approve_time = window_start + timedelta(minutes=approve_offset)
+    apply_time = window_start + timedelta(seconds=apply_offset)
+    approve_time = window_start + timedelta(seconds=approve_offset)
     return apply_time.strftime(TIME_FORMAT), approve_time.strftime(TIME_FORMAT)
 
 
