@@ -45,6 +45,18 @@ if exist "%PGCTL%" (
     )
 )
 
+REM --- Wait for WeChat client to start at logon (up to 150 seconds) ---
+set "WAIT_COUNT=0"
+:wait_wechat
+tasklist /FI "IMAGENAME eq Weixin.exe" 2>nul | findstr /I "Weixin.exe" >nul
+if not errorlevel 1 goto wechat_ready
+if not exist "%PY32%" goto wechat_ready
+if %WAIT_COUNT% GEQ 75 goto wechat_ready
+set /a WAIT_COUNT+=1
+timeout /t 2 /nobreak >nul
+goto wait_wechat
+:wechat_ready
+
 REM --- Start Hook when 49152 is not listening ---
 netstat -ano -p TCP 2>nul | findstr /R /C:":49152 .*LISTENING" >nul
 if errorlevel 1 (
