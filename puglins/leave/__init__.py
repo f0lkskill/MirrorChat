@@ -5,7 +5,7 @@ Leave 插件：生成请假条视频并发送给指定接收人。
 
 用法：
 
-- 定时：每个工作日（周一至周五）17:00 自动执行（`@on_schedule`）
+- 定时：每周的周日到周四 17:00 自动执行（`@on_schedule`）
 - 手动：发送 `leave` 消息触发（`on_message` 事件）
 """
 
@@ -37,8 +37,9 @@ VIDEO_DIR = PROJECT_ROOT / 'cache' / 'plugins' / 'leave'
 # 视频生成后随机等待时长范围（秒）：0~5 分钟。
 WAIT_MIN_SECONDS = 0
 WAIT_MAX_SECONDS = 300
-# 自动运行时间：工作日 17:00。
+# 自动运行时间：周日到周四 17:00（周五、周六不运行）。
 SCHEDULE_HOUR = 17
+SCHEDULE_DAYS = 'sun,mon,tue,wed,thu'
 SCHEDULE_MINUTE = 0
 # 视频固定发送给该接收人。
 RECEIVE_ID = 'wxid_9h6aez7yf7k322'
@@ -290,10 +291,10 @@ def register(ctx: PluginContext) -> None:
     ctx.on('message', lambda **payload: handle(ctx, payload.get('message')))
 
 
-@on_schedule(f'0 {SCHEDULE_HOUR} * * 1-5')
+@on_schedule(f'0 {SCHEDULE_HOUR} * * {SCHEDULE_DAYS}')
 def scheduled(ctx: PluginContext) -> int:
     """
-    每个工作日（周一至周五）17:00 自动生成并发送请假条视频。
+    每周的周日到周四 17:00 自动生成并发送请假条视频（周五、周六不运行）。
     也可以设置 `MC_PLUGIN_AUTORUN=leave` 在启动后立即运行一次。
     """
 
